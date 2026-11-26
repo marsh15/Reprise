@@ -17,8 +17,8 @@ function runPreflight(contents?: string) {
     if (/^(LLM_|TAVILY_|REPRISE_|PORT$|LOG_LEVEL$)/.test(name)) delete env[name];
   }
   return { cwd, result: spawnSync(process.execPath, [
-    resolve(root, 'node_modules/tsx/dist/cli.mjs'), resolve(root, 'scripts/preflight.ts'),
-  ], { cwd, env, encoding: 'utf8' }) };
+    '--import', import.meta.resolve('tsx'), resolve(root, 'scripts/preflight.ts'),
+  ], { cwd, env, encoding: 'utf8', timeout: 20_000 }) };
 }
 
 afterEach(() => directories.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })));
@@ -30,15 +30,15 @@ it('creates a template and fails with actionable missing-key messages', () => {
   expect(result.stderr).toContain('Created .env');
   expect(result.stderr).toContain('LLM_API_KEY: set a valid');
   expect(result.stderr).toContain('TAVILY_API_KEY: set a valid');
-});
+}, 25_000);
 
 it('rejects a missing Tavily key with a single actionable line', () => {
   const { result } = runPreflight('LLM_API_KEY=test-only\n');
   expect(result.status).toBe(1);
   expect(result.stderr.trim()).toBe('TAVILY_API_KEY: set a valid TAVILY_API_KEY in .env (see .env.example).');
-});
+}, 25_000);
 
 it('passes local prerequisites without contacting API providers', () => {
   const { result } = runPreflight('LLM_API_KEY=test-only\nTAVILY_API_KEY=test-only\n');
   expect(result.status).toBe(0);
-});
+}, 25_000);

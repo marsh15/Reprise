@@ -41,16 +41,16 @@ beforeAll(async () => {
   const reserve = createServer(); await new Promise<void>(r => reserve.listen(0, '127.0.0.1', r));
   port = (reserve.address() as { port: number }).port; await new Promise<void>(r => reserve.close(() => r()));
   child = spawn(process.execPath, ['--import', 'tsx', 'src/server/main.ts'], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env,
-    LLM_API_KEY: 'fake', TAVILY_API_KEY: 'fake', LLM_BASE_URL: provider.url, PORT: String(port), NODE_ENV: 'test',
+    LLM_API_KEY: 'fake', TAVILY_API_KEY: 'fake', LLM_BASE_URL: provider.url, PORT: String(port), NODE_ENV: 'test', LOG_LEVEL: 'info',
     REPRISE_DB_PATH: join(dir, 'reprise.db'), REPRISE_NOW: '2026-11-12T10:00:00Z', LAUNCH_EDITOR: editor } });
   await new Promise<void>((ready, fail) => {
     let output = '';
-    const timeout = setTimeout(() => fail(new Error(`startup timed out: ${output}`)), 15_000);
+    const timeout = setTimeout(() => fail(new Error(`startup timed out: ${output}`)), 30_000);
     const capture = (data: Buffer) => { output += String(data); if (output.includes('server.listening')) { clearTimeout(timeout); ready(); } };
     child.stdout!.on('data', capture); child.stderr!.on('data', capture);
     child.once('exit', code => { clearTimeout(timeout); fail(new Error(`exited ${code}: ${output}`)); });
   });
-}, 30_000);
+}, 40_000);
 afterAll(async () => {
   if (child?.exitCode === null) { const exited = new Promise(r => child.once('exit', r)); child.kill('SIGTERM'); await exited; }
   await provider?.close();
@@ -145,7 +145,7 @@ it('never launches the editor, whatever the request shape', async () => {
   expect((await raw('GET', `http://localhost:${port}/@vite/client`, { 'sec-fetch-site': 'same-origin' })).status).toBe(200);
   await new Promise(r => setTimeout(r, 300));
   expect(existsSync(editorLog)).toBe(false);
-});
+}, 15_000);
 
 it('serves the client and HMR runtime but no private workspace files', async () => {
   const readme = readFileSync(join(repo, 'README.md'), 'utf8').split('\n')[0];

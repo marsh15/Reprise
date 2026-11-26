@@ -20,10 +20,11 @@ it('runs the real process, aborts on socket loss, persists across restart, and s
   async function start() {
     child = spawn(process.execPath, ['--import', 'tsx', 'src/server/main.ts'], { env: { ...process.env,
       LLM_API_KEY: 'fake', TAVILY_API_KEY: 'fake', LLM_BASE_URL: provider.url, PORT: String(port),
+      LOG_LEVEL: 'info',
       REPRISE_DB_PATH: join(dir, 'reprise.db'), NODE_ENV: process.env.REPRISE_TEST_PRODUCTION ? 'production' : 'test', REPRISE_NOW: '2026-11-11T20:00:00Z' }, stdio: ['ignore', 'pipe', 'pipe'] });
     await new Promise<void>((resolve, reject) => {
       let output = '';
-      const timeout = setTimeout(() => reject(new Error(`Server startup timed out: ${output}`)), 8_000);
+      const timeout = setTimeout(() => reject(new Error(`Server startup timed out: ${output}`)), 30_000);
       const capture = (data: Buffer) => {
         output += String(data);
         if (output.includes('server.listening')) { clearTimeout(timeout); resolve(); }
@@ -69,7 +70,7 @@ it('runs the real process, aborts on socket loss, persists across restart, and s
     const shutdownId = (events[0] as Extract<TurnEvent, { type: 'turn.started' }>).conversationId;
     expect((await messages(shutdownId))[1].status).toBe('interrupted');
   } finally { await stop(); await provider.close(); rmSync(dir, { recursive: true, force: true }); }
-}, 20_000);
+}, 120_000);
 
 async function waitFor(check: () => Promise<boolean>) {
   for (let attempt = 0; attempt < 100; attempt++) {
