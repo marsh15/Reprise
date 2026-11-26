@@ -2,7 +2,7 @@
 
 A local chat agent for **what we discussed then, and what we can verify now**: it remembers your past conversations, resolves dates like "last Tuesday" in code, and checks fresh web evidence with one bounded search tool.
 
-Every answer keeps its sources as dated observations, so an earlier reading and a fresh one stay visibly separate. Reprise is implemented and engineering-verified; real-model quality was evaluated once and its known limits are documented, not hidden.
+Every answer keeps its sources as dated observations, so an earlier reading and a fresh one stay visibly separate. The [verification results](#verify) cover the offline checks, provider smoke and remaining model acceptance gaps.
 
 [Quickstart](#quickstart) · [Try Reprise](#try-reprise) · [Verify](#verify) · [How it works](#how-reprise-works) · [DESIGN.md](DESIGN.md)
 
@@ -35,8 +35,8 @@ A request is admitted by a local policy before Hono or Vite sees it. The turn se
 ```bash
 git clone https://github.com/marsh15/Reprise.git
 cd Reprise
-nvm install && nvm use        # Node 24 or newer; 24 is pinned in .nvmrc
-npm install
+nvm install && nvm use        # Uses Node 24 from .nvmrc
+npm ci
 cp .env.example .env
 ```
 
@@ -59,7 +59,7 @@ Open <http://localhost:5173>. `npm run dev` runs a preflight first: it checks No
 
 ### Two ways to use this repository
 
-**Path A: inspect the code and verify offline. No provider calls, no cost.** `npm install` and the commands in [Verify](#verify) need no credentials. `npm run seed:demo` also works without any keys. Starting the server does require both keys to be non-empty; with placeholder values the interface loads and you can browse seeded history, but answers cannot be generated.
+**Path A: inspect the code and verify offline. No provider calls, no cost.** `npm ci` and the commands in [Verify](#verify) need no credentials. `npm run seed:demo` also works without any keys. Starting the server does require both keys to be non-empty; with placeholder values the interface loads and you can browse seeded history, but answers cannot be generated.
 
 **Path B: run real conversational research.** This needs a valid key for the configured model endpoint and a valid Tavily key. Provider usage is billed to those accounts. Reprise ships no keys; never commit your `.env`.
 
@@ -125,7 +125,7 @@ REPRISE_TEST_PRODUCTION=1 npx vitest run tests/integration/server.test.ts
 
 None of these call a provider. `typecheck` validates the TypeScript; `npm test` exercises the engineering behaviour against deterministic local fakes; the mock evaluations run scripted scenarios against synthetic evidence. **A mock pass shows that the harness and the orchestration work. It is not evidence that a real model answers correctly.**
 
-These commands were last run end to end in a fresh clone on Node 24.22.3 and npm 11.19.1 at release commit `7563d6b`: 748/748 tests, 23/23 scripted mock scenarios, 3/3 for `R1,R2,R3`, with typecheck and build passing. The [final release report](docs/FINAL-RELEASE.md) is the record.
+On 26 November 2026, type checking, all 756 tests and the production build passed on Node 24.22.2 and 26.10.0. The automated workflow runs a clean install and the offline checks on Node 24 and 26. [GitHub Actions workflow](.github/workflows/verify.yml) · [Original release report](docs/FINAL-RELEASE.md)
 
 With provider access (these spend credits on your accounts):
 
@@ -135,7 +135,7 @@ npm run eval                            # real LLM + checked-in synthetic search
 npm run eval -- --live --only C1,D1,F1  # real LLM + real Tavily smoke subset
 ```
 
-The [evaluation guide](evals/README.md) covers scenarios, capture/replay and human review. Generated reports stay in ignored `evals/results/`. A live subset is not full acceptance, and checked-in search cassettes are synthetic.
+On 26 November 2026, the default model passed the three-scenario live smoke (`C1,D1,F1`) with the configured providers. A separate full model run using synthetic search replay passed 9/11 P0 and 8/12 P1 scenarios under the assertions used at generation time. Both runs used `--max-completion-tokens 1600`. An offline recheck of the saved answers accepted `K3` after its assertion was fixed to recognize a valid comparability caveat, bringing the P1 count on those answers to 9/12. The replay still missed citation placement in `C1` and `F2`, citation support for calculated totals in `J1`, the currency comparison in `K2`, and the explicit retrieval date in `T1`. The full model acceptance gate remains open. Generated reports stay in ignored `evals/results/`. [Evaluation guide](evals/README.md)
 
 ## Technical decisions
 
@@ -153,7 +153,7 @@ Reprise is a single-user local app without authentication. The server binds to `
 
 The configured LLM receives recent messages, bounded recalled conversations, an index and source excerpts; Tavily receives search queries. History is local SQLite data, but generation sends that context to the provider. There is no telemetry. Back up the database before manual repair; corrupt or newer databases are rejected. `.env`, local data, builds and generated reports are ignored.
 
-**Model quality.** The runtime model is `gpt-6-luna`, a practical choice, not a benchmark winner. Real-model evaluation was run once per scenario and did not pass every scenario. Known limits include occasionally omitted source qualifiers, a demo record occasionally left unlabelled, and derived differences without operand citations. See [FINAL-ACCEPTANCE](docs/FINAL-ACCEPTANCE.md) and [FINAL-RELEASE](docs/FINAL-RELEASE.md).
+**Model quality.** The runtime model `gpt-6-luna` is provisional. Known limits include occasionally omitted source qualifiers, missing demo disclosure, and derived differences without operand citations. The [verification summary](#verify) records the latest run. [FINAL-ACCEPTANCE](docs/FINAL-ACCEPTANCE.md) and [FINAL-RELEASE](docs/FINAL-RELEASE.md) document the original findings.
 
 **Behaviour limits.** Research is limited to three rounds, five queries per round, ten per turn, eight seconds per search and a 25-second research deadline; the final answer stream has a separate provider timeout. Change classifications and no-search decisions are prompted model behaviour, not deterministic guarantees. Keyword recall can miss paraphrases; context is bounded; excerpts can omit decisive facts. Refresh interrupts rather than resumes a stream. A hard process crash can lose the in-flight answer and evidence while retaining the saved question.
 

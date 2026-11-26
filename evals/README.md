@@ -1,4 +1,4 @@
-# Reprise evaluations — M4
+# Reprise evaluations
 
 The runner exercises the real application turn service, in-memory SQLite, raw recall, bounded single-tool agent, source ledger, cancellation and deterministic citation checker. Assertions never call an LLM judge. Reports and captures belong under ignored `evals/results/`.
 
@@ -12,7 +12,7 @@ Keep these results separate:
 4. **Fully live:** real LLM and Tavily. Historical scenario records remain labelled fixtures; they are not genuine user history. Capture/retrieval time remains actual, even though the scenario clock is frozen.
 5. **Human review:** inspect transcripts, claims and source excerpts for semantic support and conversational quality. Every report leaves this pending. An automatic pass does not complete this review.
 
-The targeted remediation record is [CORRECTNESS-REVIEW.md](../docs/CORRECTNESS-REVIEW.md); it separates product defects from harness defects and records every new attempt. Live OpenAI/Tavily checks have now run, including all 11 P0 scenarios with frozen synthetic evidence. That earlier run did not meet acceptance; see [LIVE-ACCEPTANCE.md](../docs/LIVE-ACCEPTANCE.md) for its scores and source-review failures. The latest acceptance run and the final state are in [FINAL-ACCEPTANCE.md](../docs/FINAL-ACCEPTANCE.md) and [FINAL-RELEASE.md](../docs/FINAL-RELEASE.md) (P0 9/11, P1 9/12 by automatic assertions, human review pending). The [M6 checkpoint](../docs/M6-CHECKPOINT.md) records the earlier offline baseline.
+The targeted remediation record is [CORRECTNESS-REVIEW.md](../docs/CORRECTNESS-REVIEW.md). It separates product defects from harness defects. The original provider checks and acceptance run are documented in [LIVE-ACCEPTANCE.md](../docs/LIVE-ACCEPTANCE.md), [FINAL-ACCEPTANCE.md](../docs/FINAL-ACCEPTANCE.md) and [FINAL-RELEASE.md](../docs/FINAL-RELEASE.md). The [project verification summary](../README.md#verify) records the later model replay and live smoke. The [M6 checkpoint](../docs/M6-CHECKPOINT.md) records the earlier offline baseline.
 
 ## Run and reproduce
 
@@ -133,7 +133,7 @@ Focused deterministic tests are in `tests/unit/evaluation-language.test.ts`; the
 
 The legacy evaluation-only `supportedDifference` remains unchanged, including its limited preceding-statement inference. Do not interpret its pass as the proposed stronger calculation-support contract. In particular, same-unit token matching does not prove full denominator, plan, commitment or claim attachment. Correct but uncited derived values remain conservatively flagged in the matched Luna R3 and Sol R2 answers. The design proposes direct operand references and reviewed evidence bindings before deterministic signed subtraction. Its equation syntax is an evaluation prototype input only: using it in production today can propagate an unverified result token to all reused operand markers. Production prompting requires an approved token/state treatment first; no checker exception, extraction schema, ledger state or frontend change is implemented here.
 
-Rechecking saved answers is **offline reassessment without new generation**, recorded separately under ignored `evals/results/citation-design/`. Original generation reports, evidence, hashes, priorities and scenario IDs remain unchanged. Revised assertion classifications are not improved real-model acceptance, new performance measurements or a runtime-model selection. Generation remains paused until the owner reviews and stabilizes this contract; the earlier bake-off commands above are reference instructions, not authorization to run them in this phase. Luna remains provisional and unchanged.
+Rechecking saved answers is **offline reassessment without new generation**, recorded separately under ignored `evals/results/citation-design/`. The original reports preserve the evidence, hashes, priorities and scenario IDs used at generation time. Revised assertion classifications measure how the checks interpret the same answers. Generation paused during the citation prototype review. The later provider smoke and replay are recorded in the project verification summary. Luna remains provisional.
 
 ### Evaluation-only derived-citation prototype
 
