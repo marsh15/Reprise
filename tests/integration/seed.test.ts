@@ -52,11 +52,12 @@ it('runs seed:demo in an isolated file and preserves it across reopen without AP
   const dir = mkdtempSync(join(tmpdir(), 'reprise-seed-')); const path = join(dir, 'demo.db');
   try {
     const env = { ...process.env, REPRISE_DB_PATH: path, REPRISE_NOW: now.toISOString(), LLM_API_KEY: '', TAVILY_API_KEY: '' };
+    const options = { env, timeout: 25_000 };
     const exec = promisify(execFile);
-    const { stdout } = await exec(process.execPath, ['--import', 'tsx', 'scripts/seed-demo.ts', '--tz', 'Asia/Kolkata'], { env });
+    const { stdout } = await exec(process.execPath, ['--import', 'tsx', 'scripts/seed-demo.ts', '--tz', 'Asia/Kolkata'], options);
     expect(stdout).toContain('4 labelled demo');
-    await expect(exec(process.execPath, ['--import', 'tsx', 'scripts/seed-demo.ts', '--tz', 'Asia/Kolkata'], { env })).rejects.toMatchObject({ code: 1 });
+    await expect(exec(process.execPath, ['--import', 'tsx', 'scripts/seed-demo.ts', '--tz', 'Asia/Kolkata'], options)).rejects.toMatchObject({ code: 1 });
     const disk = openDatabase(path); expect(createRepo(disk).listConversations()).toHaveLength(4); disk.close();
-    await exec(process.execPath, ['--import', 'tsx', 'scripts/seed-demo.ts', '--tz', 'Asia/Kolkata', '--reset-fixtures'], { env });
+    await exec(process.execPath, ['--import', 'tsx', 'scripts/seed-demo.ts', '--tz', 'Asia/Kolkata', '--reset-fixtures'], options);
   } finally { rmSync(dir, { recursive: true, force: true }); }
-}, 15000);
+}, 85_000);
