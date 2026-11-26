@@ -18,7 +18,8 @@ export type TurnStats = z.infer<typeof statsSchema>;
 export const messageSchema = z.object({
   id: z.uuid(), role: z.enum(['user', 'assistant']), content: z.string(),
   status: z.enum(['complete', 'interrupted', 'failed']), createdAt: z.string(),
-  evidence: evidenceSchema.optional(), recall: z.array(recallItemSchema).optional(), localDate: z.string(), seq: z.number().int(), replyTo: z.string().nullable(),
+  evidence: evidenceSchema.optional(), recall: z.array(recallItemSchema).optional(), localDate: z.string(), timezone: z.string().optional(),
+  seq: z.number().int(), replyTo: z.string().nullable(),
 });
 export type MessageDTO = z.infer<typeof messageSchema>;
 export const conversationSchema = z.object({

@@ -17,8 +17,8 @@ const timeOptions: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-di
 
 export function Message({ message, running = false, onRecall, highlighted = false, showDate = true }: { message: MessageDTO; running?: boolean; onRecall?: (item: RecallItem) => void; highlighted?: boolean; showDate?: boolean }) {
   const user = message.role === 'user';
-  const date = message.localDate ? sourceDateLabel(message.createdAt, dateOptions) : '';
-  const time = message.localDate ? sourceDateLabel(message.createdAt, timeOptions) : '';
+  const date = message.localDate ? sourceDateLabel(message.localDate, dateOptions) : '';
+  const time = message.localDate ? sourceDateLabel(message.createdAt, { ...timeOptions, timeZone: message.timezone }) : '';
   return <article id={`message-${message.id}`} tabIndex={user ? -1 : undefined} className={`message ${message.role}${highlighted ? ' recall-highlight' : ''}`} aria-label={user ? 'Your message' : 'Reprise answer'}>
     <div className="message-label">{user ? 'You' : 'Reprise'}{message.localDate && <time className="message-time" dateTime={message.createdAt}> · {showDate ? `${date}, ${time}` : time}</time>}</div>
     {message.localDate && <time className="dateline tnum" dateTime={message.createdAt}>{showDate && <span>{date}</span>}<span>{time}</span></time>}

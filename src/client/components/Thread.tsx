@@ -119,7 +119,7 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
   // The date line is shown once per local calendar day; the time is always shown.
   let previousDay: string | null = null;
   const showDate = state.messages.map(message => {
-    const day = message.localDate ? new Date(message.createdAt).toDateString() : null;
+    const day = message.localDate || null;
     const first = day !== null && day !== previousDay;
     if (day) previousDay = day;
     return first;

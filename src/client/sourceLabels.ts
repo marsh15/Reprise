@@ -9,5 +9,12 @@ export function sourceDateLabel(value: string | null, options: Intl.DateTimeForm
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return 'Date unknown';
   // A published calendar date is not a UTC instant: never shift it to yesterday.
-  return date.toLocaleString(undefined, { ...options, ...(/^\d{4}-\d{2}-\d{2}$/.test(value) ? { timeZone: 'UTC' } : {}) });
+  const format = /^\d{4}-\d{2}-\d{2}$/.test(value) ? { ...options, timeZone: 'UTC' } : options;
+  try {
+    return date.toLocaleString(undefined, format);
+  } catch (error) {
+    if (!(error instanceof RangeError) || !format.timeZone) throw error;
+    // Older browsers may lack a timezone identifier that Node accepted when saving the message.
+    return date.toLocaleString(undefined, { ...format, timeZone: 'UTC', timeZoneName: 'short' });
+  }
 }
