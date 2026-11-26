@@ -20,6 +20,7 @@ export type RecalledTurn = {
 export type RecallPacket = {
   nowLocal: string; historyStart: string | null; resolutions: ResolvedMemoryDate[]; recalledTurns: RecalledTurn[];
   index: { conversationId: string; title: string; firstLocalDate: string; origin: 'live' | 'fixture'; turns: number }[];
+  currentConversationOrigin?: 'live' | 'fixture';
   currentConversation: MessageDTO[]; carriedSources: SourceRecord[]; notes: string[];
   clarification: string | null;
 };

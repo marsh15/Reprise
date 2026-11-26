@@ -24,6 +24,7 @@ export function recall(repo: Repo, input: Input): RecallPacket {
   const packet: RecallPacket = { nowLocal: new Intl.DateTimeFormat('en-GB', { timeZone: input.tz, dateStyle: 'full', timeStyle: 'long' }).format(input.now) + ` (${input.tz})`,
     historyStart: null, resolutions: [], recalledTurns: [], index: [], currentConversation: [], carriedSources: [], notes: [], clarification: null };
   try {
+    packet.currentConversationOrigin = repo.getConversation(input.conversationId)?.origin;
     packet.currentConversation = repo.getConversationMessages(input.conversationId, 21, input.userMessageId)
       .filter(m => m.id !== input.userMessageId).slice(-20);
     const resolutions = resolveDates(input.text, input.now, input.tz);

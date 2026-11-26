@@ -80,6 +80,18 @@ it('C3 accepts the saved Luna answer while keeping the correction and vendor-cha
   expect(scenario.assert({ ...result, text: LUNA_C3 + ' Neon has reduced Launch retention.' })).toContain('original error presented as vendor change');
 });
 
+it('C3 accepts corroborating observations but rejects a negated original error', async () => {
+  const { scenario, result } = await mockResult('C3');
+  const answer = 'My earlier answer was incorrect. The recorded demo observation says Launch includes 1 day and Scale includes 30 days [1]. The new search result reports the same limits, so there is no established change in this demo evidence [2].';
+  const failure = 'original error not distinguished from later change';
+  expect(scenario.assert({ ...result, text: answer })).toEqual([]);
+  expect(scenario.assert({ ...result, text: answer.replace('there is no established change', 'no policy change is documented') })).toEqual([]);
+  expect(scenario.assert({ ...result, text: answer.replace('recorded demo observation', 'current demo page') })).toContain(failure);
+  expect(scenario.assert({ ...result, text: answer + ' This was not an original error.' })).toContain(failure);
+  expect(scenario.assert({ ...result, text: answer + ' My earlier answer was not wrong at the time.' })).toContain(failure);
+  expect(scenario.assert({ ...result, text: 'My previous answer is now incorrect. The current demo plan shows 1 day [2]. I already checked.' })).toContain(failure);
+});
+
 // L6: "captured <date>" is the observation's retrieval time, and nothing else.
 const observed = (vendor: string, excerpt: string, retrievedAt: string, publishedAt: string | null = null) => ({
   sourceId: randomUUID(), searchId: randomUUID(), rank: 1, url: `https://${vendor.toLowerCase()}.com/pricing`,

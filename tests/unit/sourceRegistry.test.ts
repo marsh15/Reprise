@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
-import { createSourceRegistry } from '../../src/server/agent/sourceRegistry';
+import { createSourceRegistry, sourceIndex } from '../../src/server/agent/sourceRegistry';
 const observation = (url: string, excerpt: string) => ({ sourceId: randomUUID(), searchId: randomUUID(), rank: 1, url, title: null, excerpt, publishedAt: null, retrievedAt: '2026-11-11T08:30:00Z', fixture: false });
 it('assigns observation numbers while retaining each immutable observation and source reference', () => {
   const registry = createSourceRegistry();
@@ -23,4 +23,13 @@ it('deduplicates the same immutable observation recalled and carried in one turn
   const source = { ...observation('https://example.com/old', '$90'), n: 8 };
   const registry = createSourceRegistry([source, source]);
   expect(registry.sources).toHaveLength(1); expect(registry.entries.get(1)?.text).toBe('$90');
+});
+it('labels synthetic fresh evidence without applying the label to live results', () => {
+  const registry = createSourceRegistry();
+  const demo = registry.register({ ...observation('https://example.com/demo', 'Demo $90'), fixture: true });
+  const live = registry.register(observation('https://example.com/live', 'Live $95'));
+  const note = 'The new results are synthetic examples';
+  expect(sourceIndex([demo], new Set())).toContain(note);
+  expect(sourceIndex([demo], new Set([demo.sourceId]))).not.toContain(note);
+  expect(sourceIndex([demo, live], new Set())).not.toContain(note);
 });

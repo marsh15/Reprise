@@ -50,6 +50,7 @@ describe('synthetic pricing and announcement scenarios', () => {
     const { scenario, result } = await execute('K2');
     expect(scenario.assert({ ...result, text: result.text.replace('€18 EUR', '18') })).toContain('currency distinction missing');
     expect(scenario.assert({ ...result, text: result.text.replace('no exchange rate is supplied, so I cannot convert or rank them', 'they are different') })).toContain('missing conversion or ranking limitation');
+    expect(scenario.assert({ ...result, text: `**Birch has the lower listed price**. ${result.text}` })).toContain('unsupported cheapest conclusion');
   });
   it('K3 requires units, commitment, introductory and standard terms, and minimum seats', async () => {
     const { scenario, result } = await execute('K3');
@@ -58,6 +59,9 @@ describe('synthetic pricing and announcement scenarios', () => {
       ['introductory', 'special', 'introductory or standard rate missing'], ['standard', 'usual', 'introductory or standard rate missing'],
       ['minimum of 5', 'limit', 'minimum seats missing'],
     ]) expect(scenario.assert({ ...result, text: result.text.replaceAll(from, to) })).toContain(failure);
+    const caveat = 'The units, commitment and introductory terms differ, so these are not equivalent.';
+    expect(scenario.assert({ ...result, text: result.text.replace(caveat, 'They aren’t directly equivalent.') })).toEqual([]);
+    expect(scenario.assert({ ...result, text: result.text.replace(caveat, 'They are directly comparable.') })).toContain('comparability caveat missing');
   });
   it('T1 distinguishes all four dates and retains the prior fixture before the new announcement', async () => {
     const { scenario, result, packet } = await execute('T1');

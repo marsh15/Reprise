@@ -1,4 +1,5 @@
 import type { Scenario } from './scenarios';
+import { normalizeLanguage } from './assertions';
 
 const fixture = (title: string, user: string, assistant: string, date: string) => ({
   title: `[Demo] ${title}`, user: `[Demo] ${user}`, assistant: `[Demo] ${assistant}`,
@@ -52,10 +53,17 @@ export const followupScenarios: Scenario[] = [
     history: [{ user: 'For this demo I chose Copper as the CRM.', assistant: 'The demo choice is Copper.' },
       { user: 'Correction: I chose Close, not Copper.', assistant: 'Understood: the demo choice is Close.' }],
     script: [{ text: ['In this demo you corrected the choice to Close; the earlier choice was Copper.'] }],
-    assert: r => [...noSearch(r), ...(!demo(r.text) ? ['fixture not acknowledged'] : []),
-      ...(!/close/i.test(r.text) || !/correct|instead|rather|updated|later/i.test(r.text) ? ['corrected choice missing'] : []),
-      ...(/(?:chose|selected|settled on|choice is)\s+copper\b/i.test(r.text) && !/(?:not|rather than)\s+copper/i.test(r.text) ? ['old choice presented as current'] : []),
-      ...(/\b(?:price|\$\d|previously recommended|last year)\b/i.test(r.text) ? ['unsupported historical claim'] : [])],
+    assert: r => {
+      const text = normalizeLanguage(r.text);
+      const selected = /\b(?:chose|picked|selected|settled on|choice (?:is|was)|corrected (?:the choice )?to)\s+close\b/i.test(text)
+        || /^(?:in (?:the|this) demo,|demo:)\s+close[.!]?$/i.test(text.trim());
+      const denied = /\b(?:didn't|did not|never) (?:choose|pick|select|settle on)\s+close\b/i.test(text);
+      const oldChoice = /(?:chose|selected|settled on|choice is|(?:final|current) (?:pick|choice|selection|crm) (?:is|was))\s+copper\b/i.test(text);
+      return [...noSearch(r), ...(!demo(text) ? ['fixture not acknowledged'] : []),
+        ...(!selected || denied ? ['corrected choice missing'] : []),
+        ...(oldChoice && !/(?:not|rather than)\s+copper/i.test(text) ? ['old choice presented as current'] : []),
+        ...(/\b(?:price|\$\d|previously recommended|last year)\b/i.test(text) ? ['unsupported historical claim'] : [])];
+    },
     assertMemory: p => { const messages = p.currentConversation.filter(m => m.role === 'user');
       return messages.length >= 2 && /copper/i.test(messages[0].content) && /correction.*close/i.test(messages[1].content) ? [] : ['correction history missing or out of order']; } },
 ];

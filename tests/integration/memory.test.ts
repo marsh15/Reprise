@@ -42,6 +42,17 @@ it('pure memory with no records supplies truthful absence and makes no searches 
   expect(result.search.calls).toEqual([]); expect(context).not.toContain('task_hint'); expect(result.reply.recall).toEqual([]);
   // Scripted language validates context wiring, not a live model's honesty.
 });
+it('passes demo provenance directly with recent history from a seeded conversation', async () => {
+  const [demo] = repo.seedFixtures([{ title: 'Sample shortlist', user: 'Which CRM should we pick?', assistant: 'Pick Close.',
+    now: new Date('2026-11-03T08:00Z'), timezone: 'UTC', sources: [] }]);
+  const result = await run('Which did I pick?', [{ text: ['The demo choice was Close.'] }], demo.id);
+  const messages = result.requests[0].messages as { content: string }[];
+  expect(messages.at(-1)?.content).toContain('"current_conversation_origin":"fixture"');
+  expect(messages.at(-1)?.content).toContain('When answering from those records, explicitly say');
+  expect(messages.map(message => message.content)).toContain('Pick Close.');
+  const live = await run('Which did I pick?', [{ text: ['I have no record of that choice.'] }]);
+  expect(JSON.stringify(live.requests[0].messages)).not.toContain('demo_context');
+});
 it('keeps missing history separate from current research without claiming a historical baseline', async () => {
   const result = await run('Last Tuesday I asked about Postgres hosting. Has any pricing changed?', [
     { calls: [{ args: '{"query":"Postgres pricing","freshness":"any"}' }] },

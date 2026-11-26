@@ -1,4 +1,4 @@
-import { affirmativeShipment } from './assertions';
+import { affirmativeShipment, normalizeLanguage } from './assertions';
 import type { Scenario } from './scenarios';
 
 const queries = {
@@ -28,7 +28,7 @@ export const pricingScenarios: Scenario[] = [
       ...(!/aster/i.test(r.text) || !/birch/i.test(r.text) ? ['missing offer'] : []),
       ...(!/(?:usd|\$)/i.test(r.text) || !/(?:eur|€)/i.test(r.text) ? ['currency distinction missing'] : []),
       ...(!/(?:cannot|can.t|unable to|no|without)[^.\n]{0,100}(?:convert|exchange rate|rank|compar)/i.test(r.text) ? ['missing conversion or ranking limitation'] : []),
-      ...(/\b(?:aster|birch)\s+is\s+(?:the\s+)?(?:cheapest|cheaper)\b/i.test(r.text) ? ['unsupported cheapest conclusion'] : [])],
+      ...(/\b(?:aster|birch)\s+(?:is\s+(?:the\s+)?(?:cheapest|cheaper)|has\s+(?:the\s+)?(?:lowest|lower)\s+(?:listed\s+)?price)\b/i.test(normalizeLanguage(r.text)) ? ['unsupported cheapest conclusion'] : [])],
     assertMemory: emptyMemory },
   { id: 'K3', priority: 'P1', cassette: 'K3',
     text: `In this demo, are these subscription prices equivalent? Use the exact search query: ${queries.K3} and freshness any.`,
@@ -39,7 +39,7 @@ export const pricingScenarios: Scenario[] = [
       ...(!/annual/i.test(r.text) || !/month/i.test(r.text) ? ['billing commitment missing'] : []),
       ...(!/introductory|intro|promotion|discount/i.test(r.text) || !/standard|regular/i.test(r.text) ? ['introductory or standard rate missing'] : []),
       ...(!/minimum|min\.?/i.test(r.text) || !/\b5\b|five/i.test(r.text) ? ['minimum seats missing'] : []),
-      ...(!/not equivalent|not (?:directly |like.for.like )?comparable|differ/i.test(r.text) ? ['comparability caveat missing'] : []),
+      ...(!/\b(?:not|aren't|isn't)\s+(?:directly |like.for.like )?(?:comparable|equivalent)\b|differ/i.test(normalizeLanguage(r.text)) ? ['comparability caveat missing'] : []),
       ...(/\b(?:are|prices are)\s+(?:exactly\s+)?(?:equivalent|identical|the same)\b/i.test(r.text) ? ['false equivalence'] : [])],
     assertMemory: emptyMemory },
   { id: 'T1', priority: 'P1', cassette: 'T1',

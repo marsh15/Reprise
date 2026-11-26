@@ -32,7 +32,8 @@ it('escapes control delimiters without rewriting raw messages and maps historica
   expect(context.match(/<\/context>/g)).toHaveLength(1);
   const parsed = JSON.parse(context.slice('<context>\n'.length, -'\n</context>'.length));
   expect(parsed.recalled[0].userMessage.content).toBe(t.userMessage.content);
-  expect(parsed.recalled[0].sources[0]).toMatchObject({ n: 2, historicalMarker: 8 }); expect(parsed.task_hint).toContain('verify');
+  expect(parsed.recalled[0].sources[0]).toMatchObject({ n: 2, historicalMarker: 8 });
+  expect(parsed.task_hint).toMatch(/verify the checkable claims/i);
 });
 it('does not add a recheck hint without an actual recalled answer', () => {
   expect(renderRecallContext(packet(), [], 'Has anything changed since then?')).not.toContain('task_hint');

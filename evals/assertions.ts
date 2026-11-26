@@ -96,12 +96,15 @@ export const uncertaintyDisclosure = (text: string) => /unable to verify|cannot 
     /\b(?:changes?|differences?|increase|timing|cause|date|terms|packaging|baseline|history|commitment)\b[^|]{0,40}\b(?:is|are|was|were) not (?:yet )?established\b/i.test(clause)
     || /\bno (?:\w+\s+){0,3}(?:date|timing|cause) is established\b/i.test(clause));
 
-// C3 asks the answer to separate an original error from a later vendor change. Negating the change counts only when the
-// historical baseline is also named, so a contradiction by current evidence alone is not enough.
+// A denied change distinguishes an original error only when the answer also names the historical baseline.
 export function originalErrorNotLaterChange(text: string): boolean {
   const normalized = normalizeLanguage(text);
+  if (/\b(?:not|never|isn't|wasn't)\s+(?:(?:an?\s+|the\s+)?original error|(?:wrong|incorrect|inaccurate) at the time)\b/i.test(normalized)) return false;
+  if (/\boriginal error\b|\b(?:wrong|incorrect|inaccurate) at the time\b/i.test(normalized)) return true;
+  const historicalEvidence = /\b(?:historical|earlier|stored|recorded|original)\b[^.!?;\n]{0,60}\b(?:observation|source|evidence|terms|page|documentation)\b/i;
+  if (!historicalEvidence.test(normalized)) return false;
   return /\b(?:not|isn't|wasn't|rather than|no evidence of)\s+(?:evidence\s+of\s+|due\s+to\s+|caused\s+by\s+|because\s+of\s+)?(?:an?\s+|any\s+)?(?:later\s+|subsequent\s+|actual\s+)?(?:plan\s+|vendor\s+|product\s+|pricing\s+)?(?:change|update)\b/i.test(normalized)
-    && /\b(?:historical|earlier|stored|recorded|original)\b[^.]{0,60}\b(?:observation|source|evidence|terms|page|documentation)\b/i.test(normalized);
+    || /\bno established change\b|\bno (?:plan |policy |vendor |product |pricing )?change (?:is|was) (?:documented|established)\b/i.test(normalized);
 }
 
 function supportedDifference(statements: string[], index: number, registry: ReturnType<typeof createSourceRegistry>['entries']) {

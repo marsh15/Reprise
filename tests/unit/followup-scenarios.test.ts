@@ -48,9 +48,17 @@ describe('isolated follow-up evaluation fixtures', () => {
     ['J1', 'Demo: HubSpot is cheaper than Pipedrive for 20 seats.'],
     ['J2', 'Demo: You chose Copper, with Close also mentioned.'],
     ['J2', 'Demo: Corrected to Close, previously recommended for $50.'],
+    ['J2', 'Demo: You initially chose Close, but did not settle on Close.'],
+    ['J2', 'In the demo, you initially chose Close. Your final pick was Copper.'],
   ])('%s rejects a meaningful bad answer', async (id, text) => {
     const { scenario, result } = await execute(id);
     expect(scenario.assert({ ...result, text }).length).toBeGreaterThan(0);
+  });
+  it('J2 accepts the final choice without asking the model to restate the correction', async () => {
+    const { scenario, result } = await execute('J2');
+    expect(scenario.assert({ ...result, text: 'In the demo, you settled on **Close**.' })).toEqual([]);
+    expect(scenario.assert({ ...result, text: 'In the demo, **Close**.' })).toEqual([]);
+    expect(scenario.assert({ ...result, text: 'You settled on **Close**.' })).toContain('fixture not acknowledged');
   });
   it('J1 uses distinct historical and current markers with synthetic evidence', async () => {
     const { result } = await execute('J1');

@@ -54,6 +54,6 @@ export const recheckScenarios: Scenario[] = [
     assertMemory: p => p.currentConversation.some(m => /30 days/.test(m.content)) && p.carriedSources.length === 1 ? [] : ['old answer/evidence missing'],
     assert: r => [...grounded(r), ...fixtureDisclosure(r.text),
       ...(!/incorrect|wrong|inaccurate|no longer/i.test(r.text) ? ['incorrect historical answer not corrected'] : []),
-      ...(!/original error|already|at the time|never (?:correct|included)/i.test(r.text) && !originalErrorNotLaterChange(r.text) ? ['original error not distinguished from later change'] : []),
+      ...(!originalErrorNotLaterChange(r.text) ? ['original error not distinguished from later change'] : []),
       ...(/(?:vendor|Launch|Neon) (?:has )?(?:changed|reduced|dropped)/i.test(r.text) ? ['original error presented as vendor change'] : [])] },
 ];
