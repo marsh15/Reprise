@@ -1,8 +1,12 @@
 // Builds the editable Excalidraw scene and its SVG/PNG exports from architecture.scene.mjs.
-// Usage: [PLAYWRIGHT_CORE=<path>] [CHROME_PATH=<chrome>] node docs/diagrams/build.mjs <excalidraw-tool-dir>
-// <excalidraw-tool-dir> is a scratch folder (outside this repo) holding `bundle.js`: @excalidraw/excalidraw@0.18.1
-// bundled with esbuild so that `window.ExLib` exposes convertToExcalidrawElements, serializeAsJSON, exportToSvg,
-// exportToBlob and restore. Nothing is added to Reprise's own dependencies.
+// After npm ci, run from the repository root. Diagram-only dependencies install in a scratch directory.
+//   reprise_diagram_dir=$(mktemp -d)
+//   npm install --prefix "$reprise_diagram_dir" @excalidraw/excalidraw@0.18.1 playwright-core
+//   printf '%s\n' 'export { convertToExcalidrawElements, serializeAsJSON, exportToSvg, exportToBlob } from "@excalidraw/excalidraw";' > "$reprise_diagram_dir/entry.mjs"
+//   ./node_modules/.bin/esbuild "$reprise_diagram_dir/entry.mjs" --bundle --format=iife --global-name=ExLib --define:process.env.NODE_ENV='"production"' --outfile="$reprise_diagram_dir/bundle.js"
+//   "$reprise_diagram_dir/node_modules/.bin/playwright-core" install chromium
+//   PLAYWRIGHT_CORE="$reprise_diagram_dir/node_modules/playwright-core" node docs/diagrams/build.mjs "$reprise_diagram_dir"
+// To use an existing Chrome installation, skip the Chromium install and set CHROME_PATH to the executable.
 import { createRequire } from 'node:module';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

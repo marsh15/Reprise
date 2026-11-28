@@ -1,116 +1,91 @@
 # Reprise
 
-A local chat agent for **what we discussed then, and what we can verify now**: it remembers your past conversations, resolves dates like "last Tuesday" in code, and checks fresh web evidence with one bounded search tool.
+Reprise is a local research chat that recalls past conversations and checks current web evidence. It resolves dates such as “last Tuesday” in your timezone, then uses SQLite full-text search and local dates to find the original messages. Fresh search results and earlier sources appear as separately dated observations.
 
-Every answer keeps its sources as dated observations, so an earlier reading and a fresh one stay visibly separate. The [verification results](#verify) cover the offline checks, provider smoke and remaining model acceptance gaps.
-
-[Quickstart](#quickstart) · [Try Reprise](#try-reprise) · [Verify](#verify) · [How it works](#how-reprise-works) · [DESIGN.md](DESIGN.md)
+[Quickstart](#quickstart) · [Try the demo](#try-the-demo) · [Architecture](#architecture) · [Verification](#verify) · [Privacy and limits](#privacy-and-limits)
 
 ## Reprise in action
 
 https://github.com/user-attachments/assets/cedadd92-b445-49cb-8af8-0b82bbed8408
 
-*A 22-second silent film of the real interface, playable here. It is a scripted demonstration: the model and the search provider are scripted fixtures, every source is an invented `[Demo]` page, and no live provider was called. If the player does not load, [download the MP4](docs/assets/reprise-demo.mp4?raw=true) (2.4 MB).*
-
-## What makes it different
-
-- **Memory is yours and local.** Past conversations live in a local SQLite file. Supported English dates (`3 November`, `yesterday`, `last Tuesday`) are resolved in code, in your timezone, and recall uses local-date indexes plus FTS5 keywords. There is no embedding service.
-- **One bounded tool.** The model can see exactly one tool, `web_search`, backed by Tavily: three rounds, five queries per round, ten per turn.
-- **Every source is a dated observation.** Each retrieval gets its own marker, UUID, publication date (when known) and retrieval time. A page seen earlier and the same page seen now stay two observations: a hollow ring marks "from earlier", a filled dot marks "searched for this answer", and demo fixtures are labelled.
-- **Citation verification.** Reprise checks markers and looks for claimed numbers and dates in the cited excerpt. Explicit publication and retrieval dates use the corresponding source metadata when available. The citation card reports what the check found.
-- **Streaming with Stop and Retry.** Answers stream over server-sent events, Stop or Esc interrupts, and Retry reuses the saved question while preserving earlier attempts.
-
-## How Reprise works
-
-![Reprise architecture: browser, local Node process, local SQLite, and the two external services](docs/assets/reprise-architecture.svg)
-
-The diagram is drawn from the implementation, and each box names the file it stands for. Editable source: [`docs/diagrams/reprise-architecture.excalidraw`](docs/diagrams/reprise-architecture.excalidraw) (open it at [excalidraw.com](https://excalidraw.com)). On a narrow screen, [open the diagram full size](docs/assets/reprise-architecture.svg). PNG fallback: [`docs/assets/reprise-architecture.png`](docs/assets/reprise-architecture.png).
-
-A request is admitted by a local policy before Hono or Vite sees it. The turn service saves the question first, then code resolves dates and recalls earlier turns from SQLite. One model, with one tool, researches and writes; each result becomes a new observation, citations are checked mechanically, and the answer and its evidence are committed in one transaction while events stream to the browser.
-
-**Citation verification checks bounded mechanical evidence properties. It does not prove general semantic truth.**
+A 22-second silent walkthrough of the interface using scripted model responses and invented `[Demo]` sources. [Download the MP4](docs/assets/reprise-demo.mp4?raw=true) if the player is unavailable.
 
 ## Quickstart
+
+Use Node.js 24 or newer with built-in SQLite and FTS5. The repository pins Node 24 for local setup.
 
 ```bash
 git clone https://github.com/marsh15/Reprise.git
 cd Reprise
-nvm install && nvm use        # Uses Node 24 from .nvmrc
+nvm install && nvm use
 npm ci
 cp .env.example .env
 ```
 
-Edit `.env` and set the two required values:
+Set `LLM_API_KEY` and `TAVILY_API_KEY` in `.env`, then run `npm run dev` and open [localhost:5173](http://localhost:5173). Preflight checks the Node version, SQLite, FTS5 and required configuration. `/api/health` reports app readiness. Run `npm run smoke:llm` to verify model compatibility with your account.
 
-| Variable | Required | Default | Purpose |
-|---|---|---|---|
-| `LLM_API_KEY` | **yes** | none | Key for the model endpoint |
-| `TAVILY_API_KEY` | **yes** | none | Key for web search |
-| `LLM_BASE_URL` | no | `https://api.openai.com/v1` | Any OpenAI-compatible Chat Completions endpoint |
-| `LLM_MODEL` | no | `gpt-6-luna` | The runtime model |
+To inspect seeded history offline, use non-empty placeholder keys and follow [Try the demo](#try-the-demo). New answers require valid provider credentials. The offline test suite, mock evaluations and seed command work without keys.
 
-Then:
+### Configuration
+
+Shell environment variables override `.env`. Keep provider keys server-side and out of Git. [.env.example](.env.example)
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `LLM_API_KEY` | Required | Model endpoint credentials |
+| `TAVILY_API_KEY` | Required | Web search credentials |
+| `LLM_BASE_URL` | `https://api.openai.com/v1` | OpenAI-compatible Chat Completions endpoint |
+| `LLM_MODEL` | `gpt-6-luna` | Chat model with streaming and function calling |
+| `LLM_REASONING_EFFORT` | Provider-dependent | Optional `none`, `low`, `medium` or `high`. OpenAI's Luna and Sol use `none` for this tool path. |
+| `PORT` | `5173` | Loopback server port |
+| `REPRISE_DB_PATH` | `./data/reprise.db` | SQLite file. Run one server per file. |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
+| `REPRISE_NOW` | System clock | Test-only ISO timestamp with offset. A banner appears when active. |
+| `OPENROUTER_API_KEY` | Unset | Optional evaluation credential. See the [evaluation guide](evals/README.md). |
+
+For production mode, run `npm run build` followed by `npm start`. Keep dev dependencies installed because the server entry runs through `tsx`. The server binds to `127.0.0.1` in both modes.
+
+## Try the demo
+
+Seed the four `[Demo]` conversations before you start the server. Change the timezone to your own IANA timezone.
 
 ```bash
+npm run seed:demo -- --tz Asia/Kolkata
 npm run dev
 ```
 
-Open <http://localhost:5173>. `npm run dev` runs a preflight first: it checks Node, built-in SQLite, FTS5 and that both keys are non-empty. It does **not** validate the keys; `GET /api/health` reports readiness only. If `.env` is missing it creates one from the template and stops with a message naming the keys to fill.
+1. Open a demo conversation to inspect its original messages and source observations.
+2. With a working model key, ask “What did we talk about yesterday?” Follow a recall chip to the original message.
+3. With both keys configured, ask “On Monday we shortlisted five CRM tools. Has pricing changed since?” Expand the research summary and inspect a citation. A hollow ring marks a preserved observation, and a filled dot marks a search from this answer. Demo figures illustrate the workflow and carry a fixture label.
 
-### Two ways to use this repository
+Enter sends, Shift+Enter adds a line, and Stop or Esc interrupts generation. Retry reuses the latest question if its answer is incomplete and preserves previous attempts. Switching conversations or reloading disconnects the active stream. `npm run seed:demo -- --reset-fixtures` replaces entire demo conversations, including any messages added to them.
 
-**Path A: inspect the code and verify offline. No provider calls, no cost.** `npm ci` and the commands in [Verify](#verify) need no credentials. `npm run seed:demo` also works without any keys. Starting the server does require both keys to be non-empty; with placeholder values the interface loads and you can browse seeded history, but answers cannot be generated.
+## Architecture
 
-**Path B: run real conversational research.** This needs a valid key for the configured model endpoint and a valid Tavily key. Provider usage is billed to those accounts. Reprise ships no keys; never commit your `.env`.
+![Excalidraw diagram showing the React client, Node request admission and Hono API, turn orchestration, SQLite recall and evidence, and model and Tavily boundaries](docs/assets/reprise-architecture.svg)
 
-<details>
-<summary>Every setting, and production mode</summary>
+[Open the full-size diagram](docs/assets/reprise-architecture.svg) · [PNG](docs/assets/reprise-architecture.png) · [Editable Excalidraw scene](docs/diagrams/reprise-architecture.excalidraw). Import the scene into [Excalidraw](https://excalidraw.com), or update the [scene definition](docs/diagrams/architecture.scene.mjs) and regenerate the exports with the [diagram build script](docs/diagrams/build.mjs).
 
-Every supported environment setting is in [.env.example](.env.example). Shell values take precedence over `.env`. Secrets are server-side; never prefix them with `VITE_` or commit them.
+1. A loopback Node listener checks requests before dispatching to the Hono API or to the UI. Vite serves the UI in development, and `dist/` serves it in production.
+2. The turn service saves the user message before calling the model. It allows one active turn per conversation and uses request IDs to replay saved attempts.
+3. Code resolves supported English dates and builds a recall packet from SQLite. The packet carries recent messages, relevant past turns and historical sources into the model call.
+4. The model can call `web_search`, which sends queries to Tavily. The server registers each retrieval as a source observation with its own ID and citation marker, including repeat visits to the same URL.
+5. The server checks citation markers, figures, and publication or retrieval dates. A buffered correction can replace a draft when the check and remaining budget permit it. The assistant answer and its evidence commit together before the terminal SSE event.
 
-- **Model:** `LLM_REASONING_EFFORT` is optional (`none`, `low`, `medium`, `high`). The compatibility guard applies `none` for Luna tools and rejects Terra's Responses-only tool pairing on this Chat Completions path. Verify actual account/model compatibility with `npm run smoke:llm`; endpoint compatibility alone is insufficient.
-- **Local:** `PORT=5173`, `REPRISE_DB_PATH=./data/reprise.db`, `LOG_LEVEL=info` (`debug`, `warn`, `error` also supported).
-- **Testing only:** `REPRISE_NOW` freezes the clock to an ISO timestamp with offset. Startup and the UI warn when active; leave it unset for real conversations.
-- **Optional evaluations only:** `OPENROUTER_API_KEY`, with explicit endpoint/model/US-provider selection described in the [evaluation guide](evals/README.md).
+### Repository layout
 
-For a production build, keep dev dependencies installed (the server entry uses `tsx`):
-
-```bash
-npm run build
-npm start
-```
-
-Run one server per database file. The server binds to `127.0.0.1`.
-
-</details>
-
-## Try Reprise
-
-A fresh database has no history, so Reprise ships a clearly labelled demo seed. Seed **before** starting the server (one process per database file):
-
-```bash
-npm run seed:demo -- --tz Asia/Kolkata     # use your own IANA timezone
-npm run dev
-```
-
-Seeding adds four `[Demo]` conversations (CRM, Postgres hosting, Node/Bun and weekend plans), dated relative to today and tagged `DEMO` in the interface. It never runs automatically, and repeating it refuses to duplicate them. Fixture prices are invented controls, not vendor facts.
-
-1. **Recall.** Click or type *"What did we talk about yesterday?"* Reprise resolves "yesterday" in code and shows a recall chip pointing at the original demo message. The recall is local; writing the answer needs the model key.
-2. **A related question.** Ask *"On Monday we shortlisted five CRM tools. Has pricing changed since?"* The chip links the earlier demo conversation and carries the `DEMO` badge.
-3. **Fresh research (Path B only).** With valid keys the model can run `web_search`. Expand the research summary, then open a citation: the card separates *Preserved from an earlier answer* (hollow ring, its retrieval date) from *Searched for this answer* (filled dot, its publication and retrieval dates). Two readings that differ are an **observed difference**; they do not prove when, or whether, the underlying fact changed.
-
-`npm run seed:demo -- --tz Asia/Kolkata --reset-fixtures` replaces the fixture conversations. It **deletes entire fixture conversations**, including any messages you added to them, and preserves all other conversations.
-
-<details>
-<summary>Using the interface</summary>
-
-Create or switch conversations in the sidebar. Enter sends, Shift+Enter adds a newline, and Stop or Esc interrupts. Switching conversations disconnects the current stream. Reload retrieves saved history; Retry uses the saved user message and preserves previous attempts. An unacknowledged request is temporarily retained in browser session storage for recovery. Conversation deletion removes its history and evidence after confirmation.
-
-Expand the research summary to see queries, failures and sources. Hover or focus a citation to inspect publication/retrieval dates, historical versus current observations and fixture labels. Dotted citations indicate unsupported numerical/date tokens or an explicit source-subject mismatch; an invalid marker has no registered source. **A numerical check is not semantic verification.** Each new observation has its own marker, even for a previously retrieved URL. Inspect the actual excerpt and observation date; a matching number still does not establish meaning or correct attribution.
-
-Recall chips open the original message. Supported English dates include `3 November`, `yesterday` and `last Tuesday`; numeric dates such as `3/11` are excluded. Date arithmetic uses the request timezone; stored local dates retain their original timezone interpretation. Ambiguity assumptions and missing-history information go to the model before it answers.
-
-</details>
+| Path | Responsibility |
+| --- | --- |
+| [`src/client/`](src/client/) | React conversation UI, streaming client and evidence presentation |
+| [`src/server/`](src/server/) | Node listener, Hono API, request policy, configuration and clock |
+| [`src/server/turns/`](src/server/turns/) | Turn lifecycle, retry, replay and cancellation |
+| [`src/server/agent/`](src/server/agent/) | Model loop, search budget, observation registry and citation checks |
+| [`src/server/memory/`](src/server/memory/) and [`time/`](src/server/time/) | Local recall and timezone-aware date resolution |
+| [`src/server/db/`](src/server/db/) | SQLite schema, FTS5 and storage transactions |
+| [`src/server/llm/`](src/server/llm/) and [`search/`](src/server/search/) | Chat Completions and Tavily adapters |
+| [`src/shared/`](src/shared/) | Zod schemas and browser/server contracts |
+| [`tests/`](tests/) and [`evals/`](evals/) | Unit and integration tests, fixtures, scenario replays and model comparison |
+| [`scripts/`](scripts/) and [`docs/`](docs/) | Preflight, demo seed, provider smoke, architecture and design history |
 
 ## Verify
 
@@ -118,45 +93,34 @@ Recall chips open the original message. Supported English dates include `3 Novem
 npm run typecheck
 npm test
 npm run build
+REPRISE_TEST_PRODUCTION=1 npx vitest run tests/integration/server.test.ts
 npm run eval -- --mock
 npm run eval -- --mock --only R1,R2,R3
-REPRISE_TEST_PRODUCTION=1 npx vitest run tests/integration/server.test.ts
 ```
 
-None of these call a provider. `typecheck` validates the TypeScript; `npm test` exercises the engineering behaviour against deterministic local fakes; the mock evaluations run scripted scenarios against synthetic evidence. **A mock pass shows that the harness and the orchestration work. It is not evidence that a real model answers correctly.**
+These checks run offline and use deterministic model and search fixtures. Mock results measure the harness and orchestration. CI runs the same checks on Node 24 and 26. [CI workflow](.github/workflows/verify.yml)
 
-On 28 November 2026, type checking, all 777 tests, and the production build passed locally. The automated workflow runs a clean install and the offline checks on Node 24 and 26. [GitHub Actions workflow](.github/workflows/verify.yml) · [Original release report](docs/FINAL-RELEASE.md)
+The 28 November 2026 repository review passed type checking, all 778 tests, the production build and server smoke, and all 26 mock scenarios on Node 26.10.0.
 
-With provider access (these spend credits on your accounts):
+For provider checks, use the following commands with valid credentials. They consume provider credits.
 
 ```bash
 npm run smoke:llm
-npm run eval                            # real LLM + checked-in synthetic search replay
-npm run eval -- --live --only C1,D1,F1  # real LLM + real Tavily smoke subset
+npm run eval -- --max-completion-tokens 1600
+npm run eval -- --live --only C1,D1,F1 --max-completion-tokens 1600
 ```
 
-On 28 November 2026, the default model passed the live smoke (`C1,D1,F1`) at 3/3. A fresh full replay using synthetic search fixtures passed 11/11 P0 and 10/12 P1, clearing the automated gate of all P0 and at least 75% of P1. Both runs used `--max-completion-tokens 1600`. The two P1 misses were valid answers about billing comparability (`J1`) and an earlier error without a documented policy change (`C3`). Regression tests now cover both forms. Rescoring the same saved answers with the corrected assertions gave 11/11 P0 and 12/12 P1. Generated reports stay in ignored `evals/results/`. [Evaluation guide](evals/README.md)
+The 28 November 2026 release verification recorded a 3/3 live smoke and a live-model replay of checked-in synthetic search fixtures at 11/11 P0 and 10/12 P1. Rescoring those saved answers after correcting two assertions yielded 11/11 P0 and 12/12 P1. See the evaluation guide for modes, acceptance criteria and generated reports. [Evaluation guide](evals/README.md) · [Release and verification history](docs/FINAL-RELEASE.md)
 
-## Technical decisions
+## Privacy and limits
 
-- **Code, not the model, owns calendars and retrieval.** Date arithmetic and recall are reproducible and inspectable; the cost is that keyword recall can miss paraphrases.
-- **Raw messages are authoritative.** Summaries never replace what was said, and a fresh retrieval never overwrites an old observation.
-- **Publication, retrieval and effective dates stay separate.** A newer retrieval does not make an old page current.
-- **One tool, one model, no framework.** No router, multi-agent pipeline, embeddings, second-model verifier or agent framework: each adds calls and failure points without demonstrated benefit here. Built-in `node:sqlite` avoids a database service.
-- **Mechanical citation checks.** Reprise checks tokens against cited excerpts and labelled dates against their corresponding metadata. Readers assess whether each source supports the claim.
+- **Local storage.** Reprise saves history and evidence in SQLite. The browser temporarily keeps unacknowledged requests in session storage. The loopback server is single-user and unauthenticated. Request admission protects against cross-origin browser access. Other local processes can reach the server. [Security design](docs/SECURITY-HARDENING.md)
+- **Provider data.** Generation sends the current question, recent messages, recalled context and excerpts to the model endpoint. Tavily receives model-generated search queries. Assistant Markdown does not fetch remote images automatically.
+- **Research budgets.** Up to three search rounds, five queries per round, ten distinct queries per turn and eight seconds per query. The research phase has a 25-second deadline. The final model stream has a 60-second deadline, separate from research. A turn uses up to four model calls, including any citation correction.
+- **Evidence quality.** Citation checks look for textual tokens and explicit date roles. Readers judge meaning, source quality and comparability. An observed difference between retrievals may leave the actual change date and cause unknown. Topic recall can miss paraphrases, and the provisional model can omit source qualifiers or demo disclosure. [Acceptance findings](docs/FINAL-ACCEPTANCE.md)
 
-The one-page design is [DESIGN.md](DESIGN.md); decisions are recorded in [docs/adr/](docs/adr/).
+## Further reading
 
-## Privacy, security and limitations
-
-Reprise is a single-user local app without authentication. The server binds to `127.0.0.1`, and a request admission policy runs before the API and the Vite middleware: it rejects foreign `Host` headers, cross-origin browser requests and non-JSON bodies. That is **browser-origin protection only**. It does not authenticate other local processes or other operating-system users on the same machine. New database files are created with private permissions, and assistant Markdown never loads remote images. See [docs/SECURITY-HARDENING.md](docs/SECURITY-HARDENING.md).
-
-The configured LLM receives recent messages, bounded recalled conversations, an index and source excerpts; Tavily receives search queries. History is local SQLite data, but generation sends that context to the provider. There is no telemetry. Back up the database before manual repair; corrupt or newer databases are rejected. `.env`, local data, builds and generated reports are ignored.
-
-**Model quality.** The runtime model `gpt-6-luna` is provisional. Known limits include occasionally omitted source qualifiers, missing demo disclosure, and derived differences without operand citations. The [verification summary](#verify) records the latest run. [FINAL-ACCEPTANCE](docs/FINAL-ACCEPTANCE.md) and [FINAL-RELEASE](docs/FINAL-RELEASE.md) document the original findings.
-
-**Behaviour limits.** Research is limited to three rounds, five queries per round, ten per turn, eight seconds per search and a 25-second research deadline. A turn has up to four model calls, including any citation correction. The final answer stream can use its separate provider timeout. Change classifications and search decisions depend on the model. Keyword recall can miss paraphrases, and source excerpts can omit decisive facts. Refresh interrupts the stream. A hard process crash can lose the in-flight answer and evidence while retaining the saved question.
-
-## Documentation
-
-[DESIGN.md](DESIGN.md) · [PRODUCT.md](PRODUCT.md) · [DESIGN-UI.md](DESIGN-UI.md) · [final release](docs/FINAL-RELEASE.md) · [final acceptance](docs/FINAL-ACCEPTANCE.md) · [acceptance remediation](docs/ACCEPTANCE-REMEDIATION.md) · [security hardening](docs/SECURITY-HARDENING.md) · [evaluation guide](evals/README.md) · [architecture diagram source](docs/diagrams/reprise-architecture.excalidraw) · [glossary](GLOSSARY.md) · [decisions](docs/adr/) · [correctness checkpoint](docs/CORRECTNESS-REVIEW.md)
+- [Technical design](DESIGN.md) and [architecture decisions](docs/adr/)
+- [Product brief](PRODUCT.md), [UI specification](DESIGN-UI.md) and [glossary](GLOSSARY.md)
+- [Correctness review](docs/CORRECTNESS-REVIEW.md), [acceptance remediation](docs/ACCEPTANCE-REMEDIATION.md) and [final release](docs/FINAL-RELEASE.md)
