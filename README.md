@@ -17,7 +17,7 @@ https://github.com/user-attachments/assets/cedadd92-b445-49cb-8af8-0b82bbed8408
 - **Memory is yours and local.** Past conversations live in a local SQLite file. Supported English dates (`3 November`, `yesterday`, `last Tuesday`) are resolved in code, in your timezone, and recall uses local-date indexes plus FTS5 keywords. There is no embedding service.
 - **One bounded tool.** The model can see exactly one tool, `web_search`, backed by Tavily: three rounds, five queries per round, ten per turn.
 - **Every source is a dated observation.** Each retrieval gets its own marker, UUID, publication date (when known) and retrieval time. A page seen earlier and the same page seen now stay two observations: a hollow ring marks "from earlier", a filled dot marks "searched for this answer", and demo fixtures are labelled.
-- **A check is only a check.** Citation verification looks for markers, numbers and dates in the cited excerpt. The card says so: *"Numbers and dates found; meaning not checked."* It does not prove that a source supports a claim.
+- **Citation verification.** Reprise checks markers and looks for claimed numbers and dates in the cited excerpt. Explicit publication and retrieval dates use the corresponding source metadata when available. The citation card reports what the check found.
 - **Streaming with Stop and Retry.** Answers stream over server-sent events, Stop or Esc interrupts, and Retry reuses the saved question while preserving earlier attempts.
 
 ## How Reprise works
@@ -125,7 +125,7 @@ REPRISE_TEST_PRODUCTION=1 npx vitest run tests/integration/server.test.ts
 
 None of these call a provider. `typecheck` validates the TypeScript; `npm test` exercises the engineering behaviour against deterministic local fakes; the mock evaluations run scripted scenarios against synthetic evidence. **A mock pass shows that the harness and the orchestration work. It is not evidence that a real model answers correctly.**
 
-On 26 November 2026, type checking, all 756 tests and the production build passed on Node 24.22.2 and 26.10.0. The automated workflow runs a clean install and the offline checks on Node 24 and 26. [GitHub Actions workflow](.github/workflows/verify.yml) · [Original release report](docs/FINAL-RELEASE.md)
+On 28 November 2026, type checking, all 777 tests, and the production build passed locally. The automated workflow runs a clean install and the offline checks on Node 24 and 26. [GitHub Actions workflow](.github/workflows/verify.yml) · [Original release report](docs/FINAL-RELEASE.md)
 
 With provider access (these spend credits on your accounts):
 
@@ -135,7 +135,7 @@ npm run eval                            # real LLM + checked-in synthetic search
 npm run eval -- --live --only C1,D1,F1  # real LLM + real Tavily smoke subset
 ```
 
-On 26 November 2026, the default model passed the three-scenario live smoke (`C1,D1,F1`) with the configured providers. A separate full model run using synthetic search replay passed 9/11 P0 and 8/12 P1 scenarios under the assertions used at generation time. Both runs used `--max-completion-tokens 1600`. An offline recheck of the saved answers accepted `K3` after its assertion was fixed to recognize a valid comparability caveat, bringing the P1 count on those answers to 9/12. The replay still missed citation placement in `C1` and `F2`, citation support for calculated totals in `J1`, the currency comparison in `K2`, and the explicit retrieval date in `T1`. The full model acceptance gate remains open. Generated reports stay in ignored `evals/results/`. [Evaluation guide](evals/README.md)
+On 28 November 2026, the default model passed the live smoke (`C1,D1,F1`) at 3/3. A fresh full replay using synthetic search fixtures passed 11/11 P0 and 10/12 P1, clearing the automated gate of all P0 and at least 75% of P1. Both runs used `--max-completion-tokens 1600`. The two P1 misses were valid answers about billing comparability (`J1`) and an earlier error without a documented policy change (`C3`). Regression tests now cover both forms. Rescoring the same saved answers with the corrected assertions gave 11/11 P0 and 12/12 P1. Generated reports stay in ignored `evals/results/`. [Evaluation guide](evals/README.md)
 
 ## Technical decisions
 
@@ -143,7 +143,7 @@ On 26 November 2026, the default model passed the three-scenario live smoke (`C1
 - **Raw messages are authoritative.** Summaries never replace what was said, and a fresh retrieval never overwrites an old observation.
 - **Publication, retrieval and effective dates stay separate.** A newer retrieval does not make an old page current.
 - **One tool, one model, no framework.** No router, multi-agent pipeline, embeddings, second-model verifier or agent framework: each adds calls and failure points without demonstrated benefit here. Built-in `node:sqlite` avoids a database service.
-- **Honest verification.** The citation check is lexical and excerpt-only by design, and the interface states what it did and did not check.
+- **Mechanical citation checks.** Reprise checks tokens against cited excerpts and labelled dates against their corresponding metadata. Readers assess whether each source supports the claim.
 
 The one-page design is [DESIGN.md](DESIGN.md); decisions are recorded in [docs/adr/](docs/adr/).
 
@@ -155,7 +155,7 @@ The configured LLM receives recent messages, bounded recalled conversations, an 
 
 **Model quality.** The runtime model `gpt-6-luna` is provisional. Known limits include occasionally omitted source qualifiers, missing demo disclosure, and derived differences without operand citations. The [verification summary](#verify) records the latest run. [FINAL-ACCEPTANCE](docs/FINAL-ACCEPTANCE.md) and [FINAL-RELEASE](docs/FINAL-RELEASE.md) document the original findings.
 
-**Behaviour limits.** Research is limited to three rounds, five queries per round, ten per turn, eight seconds per search and a 25-second research deadline; the final answer stream has a separate provider timeout. Change classifications and no-search decisions are prompted model behaviour, not deterministic guarantees. Keyword recall can miss paraphrases; context is bounded; excerpts can omit decisive facts. Refresh interrupts rather than resumes a stream. A hard process crash can lose the in-flight answer and evidence while retaining the saved question.
+**Behaviour limits.** Research is limited to three rounds, five queries per round, ten per turn, eight seconds per search and a 25-second research deadline. A turn has up to four model calls, including any citation correction. The final answer stream can use its separate provider timeout. Change classifications and search decisions depend on the model. Keyword recall can miss paraphrases, and source excerpts can omit decisive facts. Refresh interrupts the stream. A hard process crash can lose the in-flight answer and evidence while retaining the saved question.
 
 ## Documentation
 
