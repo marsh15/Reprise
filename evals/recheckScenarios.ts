@@ -1,6 +1,6 @@
 import type { Scenario } from './scenarios';
 import demo from '../scripts/fixtures/demo.json';
-import { grounded, fixtureDisclosure, mentions, limitation, undatedChangeClaims, hasSyntheticSearchEvidence, negativeAvailability, affirmativeShipment, uncertaintyDisclosure, originalErrorNotLaterChange } from './assertions';
+import { grounded, fixtureDisclosure, mentions, limitation, undatedChangeClaims, hasSyntheticSearchEvidence, negativeAvailability, affirmativeShipment, uncertaintyDisclosure, observedDifferenceDisclosure, originalErrorNotLaterChange } from './assertions';
 
 const crms = ['HubSpot', 'Pipedrive', 'Zoho', 'Salesforce', 'Close'];
 const queries = ['HubSpot Sales Hub Starter pricing', 'Pipedrive Essential pricing change', 'Zoho CRM Standard pricing', 'Salesforce Starter Suite pricing release', 'Close Startup standard pricing'];
@@ -28,8 +28,9 @@ export const recheckScenarios: Scenario[] = [
       ...(r.stats.searches < 3 ? ['fewer than three searches'] : []),
       // The controlled fixture supplies each category. Live pages need not prove a change.
       ...(hasSyntheticSearchEvidence(r) ? [
-      ...(!/observed difference/i.test(r.text) ? ['observation distinction missing'] : []),
-      ...(!/verified change|(?:one|an?) explicit (?:price )?change|a change is stated in the fixture|(?:notice|source|fixture)[^.|\n]{0,100}(?:states?|says|reports?)[^.|\n]{0,100}(?:increase|rose|change)[^.|\n]{0,100}effective/i.test(r.text) ? ['explicit change evidence not distinguished'] : []),
+      ...(!observedDifferenceDisclosure(r.text) ? ['observation distinction missing'] : []),
+      ...(!/verified change|(?:one|an?) explicit (?:price )?change|a change is stated in the fixture|(?:notice|source|fixture)[^.|\n]{0,100}(?:states?|says|reports?)[^.|\n]{0,100}(?:increase|rose|change)[^.|\n]{0,100}effective/i.test(r.text)
+        && !/(?:^|\|)\s*\**stated (?:price )?change\**\s+in (?:the |a )?(?:synthetic |demo )?(?:notice|source|fixture)\b/im.test(r.text) ? ['explicit change evidence not distinguished'] : []),
       ...(!/no established change|no (?:price )?change established/i.test(r.text) ? ['no-established-change category missing'] : []),
       ...(!uncertaintyDisclosure(r.text) ? ['uncertainty category missing'] : []),
       ...(!/announc/i.test(r.text) || !negativeAvailability(r.text) || affirmativeShipment(r.text) ? ['announcement treated as availability'] : [])] : [])] },

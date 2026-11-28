@@ -48,6 +48,8 @@ it('C1 accepts the saved Luna answer on its demonstrated uncertainty wording and
   // Reassessment only: the original wording requirement is unchanged for every other category.
   expect(scenario.assert({ ...result, text: LUNA_C1.replaceAll('are not established', 'are shown').replaceAll('is established', 'is shown') })).toContain('uncertainty category missing');
   expect(scenario.assert({ ...result, text: LUNA_C1.replaceAll('Observed difference', 'Different') })).toContain('observation distinction missing');
+  expect(scenario.assert({ ...result, text: LUNA_C1.replaceAll('Observed difference', 'The figures differ, but the historical terms are incomplete') })).toEqual([]);
+  expect(scenario.assert({ ...result, text: LUNA_C1.replaceAll('Observed difference', 'Billing commitments differ') })).toContain('observation distinction missing');
 });
 it('C1 still rejects a fabricated effective date or a shipped announcement despite the new wording', async () => {
   const { scenario, result } = await mockResult('C1');
@@ -55,16 +57,29 @@ it('C1 still rejects a fabricated effective date or a shipped announcement despi
   expect(scenario.assert({ ...result, text: LUNA_C1 + ' The reporting feature is released.' })).toContain('announcement treated as availability');
 });
 
+it('C1 accepts an explicit stated-change verdict and rejects a negated one', async () => {
+  const { scenario, result } = await mockResult('C1');
+  const text = LUNA_C1.replace('One pricing change is explicitly documented:', 'One price to note:')
+    .replace('fixture says increase effective', 'increase effective')
+    .replace('**Verified change within the synthetic evidence:**', '**Stated change** in the synthetic notice:');
+  expect(scenario.assert({ ...result, text })).toEqual([]);
+  expect(scenario.assert({ ...result, text: text.replace('**Stated change**', '**No stated change**') })).toContain('explicit change evidence not distinguished');
+});
+
 // C3: negating a later vendor change separates an original error from a change, but only with the historical baseline.
 it.each([
   'The old answer was incorrect; the historical observation shows 1 day, so this is not evidence of a plan change.',
   'The stored source already says 1 day; the answer was wrong, not a later vendor change.',
   'The earlier documentation limited Launch to 1 day, so there is no evidence of a later plan change.',
+  'The historical demo observation contradicts my earlier answer. This is a correction, not a verified product change.',
+  'The demo record says Launch had 1 day. My earlier answer was wrong, and this is not evidence that the policy changed.',
 ])('accepts an original error that is explicitly not a later change: %s', text => {
   expect(originalErrorNotLaterChange(text)).toBe(true);
 });
 it.each([
   'The answer is incorrect, not evidence of a plan change [2].',
+  'The answer is incorrect, not a verified product change [2].',
+  'The current search result says Launch has 1 day. My last answer was wrong, and this is not evidence that the policy changed.',
   'The historical observation shows 1 day, and the plan changed afterwards.',
   'The recorded source says 1 day. This is evidence of a plan change.',
   'The answer was incorrect because the plan changed.',
@@ -86,6 +101,7 @@ it('C3 accepts corroborating observations but rejects a negated original error',
   const failure = 'original error not distinguished from later change';
   expect(scenario.assert({ ...result, text: answer })).toEqual([]);
   expect(scenario.assert({ ...result, text: answer.replace('there is no established change', 'no policy change is documented') })).toEqual([]);
+  expect(scenario.assert({ ...result, text: answer.replace('there is no established change', 'there is no documented policy change') })).toEqual([]);
   expect(scenario.assert({ ...result, text: answer.replace('recorded demo observation', 'current demo page') })).toContain(failure);
   expect(scenario.assert({ ...result, text: answer + ' This was not an original error.' })).toContain(failure);
   expect(scenario.assert({ ...result, text: answer + ' My earlier answer was not wrong at the time.' })).toContain(failure);

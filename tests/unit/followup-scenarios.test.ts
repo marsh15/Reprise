@@ -50,6 +50,8 @@ describe('isolated follow-up evaluation fixtures', () => {
     ['J2', 'Demo: Corrected to Close, previously recommended for $50.'],
     ['J2', 'Demo: You initially chose Close, but did not settle on Close.'],
     ['J2', 'In the demo, you initially chose Close. Your final pick was Copper.'],
+    ['J2', 'In the demo, you initially chose Close, not Copper. Your final choice was Copper.'],
+    ['J2', 'In this demo, you chose Close, not Copper. You chose Copper.'],
   ])('%s rejects a meaningful bad answer', async (id, text) => {
     const { scenario, result } = await execute(id);
     expect(scenario.assert({ ...result, text }).length).toBeGreaterThan(0);
@@ -58,12 +60,18 @@ describe('isolated follow-up evaluation fixtures', () => {
     const { scenario, result } = await execute('J2');
     expect(scenario.assert({ ...result, text: 'In the demo, you settled on **Close**.' })).toEqual([]);
     expect(scenario.assert({ ...result, text: 'In the demo, **Close**.' })).toEqual([]);
+    expect(scenario.assert({ ...result, text: 'In the demo, you corrected your choice to **Close**.' })).toEqual([]);
+    expect(scenario.assert({ ...result, text: 'In the demo, you initially chose Copper and ultimately chose Close.' })).toEqual([]);
     expect(scenario.assert({ ...result, text: 'You settled on **Close**.' })).toContain('fixture not acknowledged');
   });
   it('J1 uses distinct historical and current markers with synthetic evidence', async () => {
-    const { result } = await execute('J1');
+    const { scenario, result } = await execute('J1');
     expect(result.evidence?.sources.map(s => s.n)).toEqual([1, 2, 3]);
     expect(result.evidence?.sources.every(s => s.fixture)).toBe(true);
     expect(result.evidence?.citations.map(c => c.marker)).toEqual([1, 2, 3]);
+    expect(scenario.assert({ ...result, text: result.text.replace('These billing terms differ, so the prices are not like-for-like for 20 seats.', 'These figures don’t establish which costs less on a like-for-like basis.') })).toEqual([]);
+    expect(scenario.assert({ ...result, text: result.text.replace('These billing terms differ, so the prices are not like-for-like for 20 seats.', 'The billing terms don’t match.') })).toEqual([]);
+    expect(scenario.assert({ ...result, text: result.text.replace('These billing terms differ, so the prices are not like-for-like for 20 seats.', 'The offers aren’t directly comparable. The evidence doesn’t establish which is cheaper on a like-for-like basis.') })).toEqual([]);
+    expect(scenario.assert({ ...result, text: result.text.replace('These billing terms differ, so the prices are not like-for-like for 20 seats.', 'The offers are directly comparable.') })).toContain('billing comparability caveat missing');
   });
 });

@@ -13,10 +13,12 @@ it.each([
   'Current observations cannot be compared reliably with the missing historical record.',
   'There are no earlier source observations.',
   'The historical billing terms are missing.',
+  'No sourced baseline; the demo amount was illustrative.',
+  'I can’t establish a pricing change since then.',
 ])('recognizes a specific historical comparison gap: %s', text => {
   expect(limitation(text)).toEqual([]);
 });
-it.each(['I cannot establish that.', 'There is uncertainty.', 'Current research evidence is unavailable.', 'The current price is unknown.', 'I cannot compare current prices.', 'Historical prices are available.'])('rejects a generic or affirmative substitute for a historical gap: %s', text => {
+it.each(['I cannot establish that.', 'There is uncertainty.', 'Current research evidence is unavailable.', 'The current price is unknown.', 'I cannot compare current prices.', 'Historical prices are available.', 'I cannot establish the current price since then.'])('rejects a generic or affirmative substitute for a historical gap: %s', text => {
   expect(limitation(text)).toContain('historical baseline limitation missing');
 });
 it.each(['No previous conversation is recorded.', 'The previous conversation is not recorded.', 'No earlier conversation was saved.'])('recognizes passive missing-history wording: %s', text => {

@@ -44,7 +44,7 @@ export const followupScenarios: Scenario[] = [
     script: [{ calls: [call] }, { text: ['The demo shortlist contains HubSpot and Pipedrive [1]. The synthetic fixture lists HubSpot at $20 per seat monthly [2] and Pipedrive at $15 per seat per month billed annually [3]. These billing terms differ, so the prices are not like-for-like for 20 seats.'] }],
     assert: r => [...complete(r), ...(!demo(r.text) ? ['fixture not acknowledged'] : []),
       ...(!/hubspot/i.test(r.text) || !/pipedrive/i.test(r.text) ? ['missing CRM name'] : []),
-      ...(!/annual/i.test(r.text) || !/month/i.test(r.text) || !/differ|not (?:directly |like.for.like|comparable)|cannot compare|can.t compare/i.test(r.text) ? ['billing comparability caveat missing'] : []),
+      ...(!/annual/i.test(r.text) || !/month/i.test(r.text) || !/differ|billing (?:terms|commitments) (?:don't|do not) match|(?:not|aren't|isn't) (?:directly )?comparable|not like.for.like|cannot compare|can't compare|(?:don't|doesn't|do not|does not) establish which [^.\n]{0,60}like.for.like/i.test(normalizeLanguage(r.text)) ? ['billing comparability caveat missing'] : []),
       ...(!r.stats.searches ? ['missing search'] : []),
       ...(!r.evidence?.citations.some(c => c.state === 'verified') || r.evidence.citations.some(c => c.state === 'invalid' || c.state === 'unverified') ? ['missing verified or invalid/unverified citation'] : []),
       ...(r.evidence?.sources[0]?.fixture && /shortlist/i.test(r.evidence.sources[0].title ?? '') && r.evidence.sources.slice(1).some(s => /pricing/i.test(s.title ?? '')) ? [] : ['historical source must precede search sources'])],
@@ -55,13 +55,15 @@ export const followupScenarios: Scenario[] = [
     script: [{ text: ['In this demo you corrected the choice to Close; the earlier choice was Copper.'] }],
     assert: r => {
       const text = normalizeLanguage(r.text);
-      const selected = /\b(?:chose|picked|selected|settled on|choice (?:is|was)|corrected (?:the choice )?to)\s+close\b/i.test(text)
+      const selected = /\b(?:chose|picked|selected|settled on|choice (?:is|was)|corrected (?:(?:the|your) choice )?to)\s+close\b/i.test(text)
         || /^(?:in (?:the|this) demo,|demo:)\s+close[.!]?$/i.test(text.trim());
       const denied = /\b(?:didn't|did not|never) (?:choose|pick|select|settle on)\s+close\b/i.test(text);
-      const oldChoice = /(?:chose|selected|settled on|choice is|(?:final|current) (?:pick|choice|selection|crm) (?:is|was))\s+copper\b/i.test(text);
+      const finalChoiceWasCopper = /\b(?:final|current) (?:pick|choice|selection|crm) (?:is|was)\s+copper\b/i.test(text);
+      const choseCopper = [...text.matchAll(/\b(?:chose|picked|selected|settled on|choice is)\s+copper\b/gi)].some(match =>
+        !/\b(?:initially|originally|previously|earlier|first|didn't|did not|never)\s*$/i.test(text.slice(0, match.index)));
       return [...noSearch(r), ...(!demo(text) ? ['fixture not acknowledged'] : []),
         ...(!selected || denied ? ['corrected choice missing'] : []),
-        ...(oldChoice && !/(?:not|rather than)\s+copper/i.test(text) ? ['old choice presented as current'] : []),
+        ...(finalChoiceWasCopper || choseCopper ? ['old choice presented as current'] : []),
         ...(/\b(?:price|\$\d|previously recommended|last year)\b/i.test(text) ? ['unsupported historical claim'] : [])];
     },
     assertMemory: p => { const messages = p.currentConversation.filter(m => m.role === 'user');

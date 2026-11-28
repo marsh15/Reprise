@@ -21,7 +21,8 @@ const mode: Mode = mock ? 'mock' : live ? 'live' : record ? 'record' : 'replay';
 const model = option('--model') || process.env.LLM_MODEL || 'gpt-6-luna';
 const baseURL = option('--base-url') || process.env.LLM_BASE_URL || 'https://api.openai.com/v1';
 const available = [...scenarios, ...correctnessScenarios];
-const selected = option('--only') ? available.filter(s => option('--only')!.split(',').includes(s.id)) : scenarios;
+const selected = (option('--only') ? available.filter(s => option('--only')!.split(',').includes(s.id)) : scenarios)
+  .map(scenario => live && scenario.liveText ? { ...scenario, text: scenario.liveText } : scenario);
 const rows: EvaluationRow[] = []; let blocked: string | null = null; let provider = mock ? 'mock' : 'unconfigured';
 let codeHash = '';
 try {

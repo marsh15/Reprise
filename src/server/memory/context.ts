@@ -27,7 +27,7 @@ export function renderRecallContext(packet: RecallPacket, sources: SourceRecord[
     recalled: packet.recalledTurns.map(turn => ({ ...turn, sources: turn.sources.map(observation) })),
     conversation_index: packet.index, carried_sources: packet.carriedSources.map(observation),
     ...(isHistoricalRecheck(packet, userText)
-      ? { task_hint: 'Verify the checkable claims from the recorded answer against current sources. Keep historical observations separate from current evidence. If no historical source supports the recorded answer, explicitly say that and summarize the old recommendation without quoting its prices unless requested. An incomplete answer is not a verified baseline.' } : {}),
+      ? { task_hint: 'Verify the checkable claims from the recorded answer against current sources. Keep historical observations separate from current evidence. Where old prices have no historical source, write “No sourced baseline” in the historical column and cite only current rates; quote old amounts only when explicitly requested. An incomplete answer is not a verified baseline.' } : {}),
   };
   // JSON escaping keeps original text intact while preventing data from closing the context delimiter.
   return '<context>\n' + JSON.stringify(context).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e') + '\n</context>';

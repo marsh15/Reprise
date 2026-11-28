@@ -7,7 +7,7 @@ import { pricingScenarios } from './pricingScenarios';
 import type { Repo } from '../src/server/db/repo';
 import type { RecallPacket } from '../src/shared/memory';
 import type { ScriptedStep } from '../tests/helpers/fakeLlm';
-export type Scenario = { id: string; priority: 'P0' | 'P1'; text: string; cassette: string; history?: { user: string; assistant: string }[];
+export type Scenario = { id: string; priority: 'P0' | 'P1'; text: string; liveText?: string; cassette: string; history?: { user: string; assistant: string }[];
   setup?: (repo: Repo) => string | undefined; assertMemory?: (packet: RecallPacket) => string[];
   script: ScriptedStep[]; assert: (result: TurnResult) => string[] };
 const call = (query: string) => ({ args: JSON.stringify({ query, freshness: 'any' }) });
@@ -24,6 +24,7 @@ export const scenarios: Scenario[] = [
   ...recheckScenarios,
   ...pricingScenarios,
   { id: 'D1', priority: 'P0', text: "What's the latest stable Node.js LTS version? For reproducibility use the exact search query (freshness any): Node.js latest LTS version", cassette: 'D1',
+    liveText: "What's the latest stable Node.js LTS version? Check the official Node.js releases and download pages. Start with a focused search for the official releases listing and cite the source excerpt that identifies the LTS line.",
     script: [{ calls: [call('Node.js latest LTS version')] }, { text: ['The evaluation snapshot lists Node.js 24 LTS [1].'] }], assert: grounded },
   { id: 'E1', priority: 'P0', text: 'Thanks! Can you rephrase that more simply?', cassette: 'E1', history: [{ user: 'What is Node.js LTS?', assistant: 'LTS means long-term support: a release maintained for longer.' }],
     script: [{ text: ['LTS is a version that gets fixes for longer.'] }], assert: noSearch },

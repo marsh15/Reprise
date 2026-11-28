@@ -71,6 +71,8 @@ describe('synthetic pricing and announcement scenarios', () => {
     for (const date of ['9 November', '10 November', '11 November', '1 December']) {
       expect(scenario.assert({ ...result, text: result.text.replace(date, 'some day') })).toContain('discussion, publication, retrieval and rollout dates required');
     }
+    expect(scenario.assert({ ...result, text: result.text.replace('was published', 'has a publication date of') })).toEqual([]);
+    expect(scenario.assert({ ...result, text: result.text.replace('was published', 'is dated') })).toContain('temporal roles missing');
     expect(scenario.assertMemory?.({ ...packet, recalledTurns: [] })).toContain('dated fixture discussion or source missing');
     expect(scenario.assertMemory?.({ ...packet, carriedSources: [] })).toContain('dated fixture discussion or source missing');
   });

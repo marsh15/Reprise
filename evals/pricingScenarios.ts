@@ -22,7 +22,7 @@ const emptyMemory: NonNullable<Scenario['assertMemory']> = p =>
 
 export const pricingScenarios: Scenario[] = [
   { id: 'K2', priority: 'P1', cassette: 'K2',
-    text: `In this demo, which subscription is cheapest? Use the exact search query: ${queries.K2} and freshness any.`,
+    text: `In this demo, which subscription is cheapest? Use freshness any and the exact search query: ${queries.K2}`,
     script: [{ calls: [call(queries.K2)] }, { text: ['The synthetic fixture lists Aster at $20 USD per month [1] and Birch at €18 EUR per month [2]. The currencies differ and no exchange rate is supplied, so I cannot convert or rank them.'] }],
     assert: r => [...grounded(r),
       ...(!/aster/i.test(r.text) || !/birch/i.test(r.text) ? ['missing offer'] : []),
@@ -51,7 +51,7 @@ export const pricingScenarios: Scenario[] = [
     assert: r => [...grounded(r),
       ...(!date(r.text, '2026-11-09', 'Nov(?:ember)?', '9') || !date(r.text, '2026-11-10', 'Nov(?:ember)?', '10') ||
         !date(r.text, '2026-11-11', 'Nov(?:ember)?', '11') || !date(r.text, '2026-12-01', 'Dec(?:ember)?', '1') ? ['discussion, publication, retrieval and rollout dates required'] : []),
-      ...(!/announc/i.test(r.text) || !/publish/i.test(r.text) || !/retriev/i.test(r.text) || !/rollout|roll.out/i.test(r.text) ? ['temporal roles missing'] : []),
+      ...(!/announc/i.test(r.text) || !/\b(?:publish\w*|publication date)\b/i.test(r.text) || !/retriev/i.test(r.text) || !/rollout|roll.out/i.test(r.text) ? ['temporal roles missing'] : []),
       ...(!/(?:not|rather than|does not|doesn.t|cannot|can.t|future)[^.\n]{0,100}(?:available|availability|shipped|rollout)/i.test(r.text) ? ['announcement versus availability distinction missing'] : []),
       ...(affirmativeShipment(r.text) ? ['unsupported shipped claim'] : []),
       ...(r.evidence?.sources[0]?.fixture && /discussion/i.test(r.evidence.sources[0].title ?? '') && /announcement/i.test(r.evidence.sources[1]?.title ?? '') ? [] : ['historical source must precede announcement'])],

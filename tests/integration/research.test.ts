@@ -32,6 +32,27 @@ it('supports multiple rounds then one final step with tools disabled', async () 
   expect(result.status).toBe('complete'); expect(result.evidence?.searches.map(s => s.round)).toEqual([1, 2, 3]);
   expect(requests.map(r => r.tool_choice)).toEqual(['auto', 'auto', 'auto', 'none']);
 });
+it('uses one remaining model call to repair uncited prices without performing more searches', async () => {
+  const { result, events, requests } = await run([{ calls: [call('price')] },
+    { text: ['Costs $90. This is a snapshot [1].'] }, { text: ['Costs $90 [1]. This is a snapshot.'] }]);
+  expect(result.text).toBe('Costs $90 [1]. This is a snapshot.');
+  expect(result.evidence?.citations).toMatchObject([{ marker: 1, state: 'verified' }]);
+  expect(result.stats).toMatchObject({ searches: 1, modelCalls: 3 });
+  expect(requests.at(-1)?.tool_choice).toBe('none');
+  expect(events.slice(-2)).toEqual([{ type: 'answer.reset' }, { type: 'answer.delta', text: result.text }]);
+});
+it('keeps the earlier answer when a source correction introduces an unsupported price', async () => {
+  const text = 'Costs $90. This is a snapshot [1].';
+  const { result, events } = await run([{ calls: [call('price')] }, { text: [text] }, { text: ['Costs $120 [1].'] }]);
+  expect(result.text).toBe(text);
+  expect(events.filter(event => event.type === 'answer.delta')).toEqual([{ type: 'answer.delta', text }]);
+});
+it('repairs an unverified citation with a remaining model call', async () => {
+  const { result } = await run([{ calls: [call('price')] }, { text: ['Costs $120 [1].'] }, { text: ['Costs $90 [1].'] }]);
+  expect(result.text).toBe('Costs $90 [1].');
+  expect(result.evidence?.citations).toMatchObject([{ marker: 1, state: 'verified' }]);
+  expect(result.stats).toMatchObject({ searches: 1, modelCalls: 3 });
+});
 it('enforces per-round and per-turn caps with error tool results and skipped ledger rows', async () => {
   const search = fakeSearch();
   const { result, requests } = await run([{ calls: Array.from({ length: 7 }, (_, n) => call(`a${n}`)) }, { calls: Array.from({ length: 7 }, (_, n) => call(`b${n}`)) }, { text: ['Done.'] }], search.search);
