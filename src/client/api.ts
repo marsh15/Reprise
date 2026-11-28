@@ -2,10 +2,15 @@ import { z } from 'zod';
 import { conversationSchema, conversationDetailSchema, errorSchema, turnEventSchema } from '../shared/types';
 import type { TurnEvent, TurnRequest } from '../shared/types';
 
+export class ApiError extends Error {
+  constructor(message: string, readonly retryable: boolean) { super(message); }
+}
+
 async function checked(response: Response) {
   if (response.ok) return response;
   const parsed = errorSchema.safeParse(await response.json().catch(() => null));
-  throw new Error(parsed.success ? parsed.data.error.message : `Request failed (${response.status}). Please try again.`);
+  if (parsed.success) throw new ApiError(parsed.data.error.message, parsed.data.error.retryable);
+  throw new Error(`Request failed (${response.status}). Please try again.`);
 }
 export const listConversations = async () => z.object({ conversations: z.array(conversationSchema) }).parse(await (await checked(await fetch('/api/conversations'))).json()).conversations;
 export const getConversation = async (id: string, signal = AbortSignal.timeout(10_000)) => conversationDetailSchema.parse(await (await checked(await fetch(`/api/conversations/${id}`, { signal }))).json());

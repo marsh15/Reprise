@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
-import { cancelTurn, getConversation, sendTurn } from '../api';
+import { ApiError, cancelTurn, getConversation, sendTurn } from '../api';
 import { chatReducer, initialState } from '../state';
 import { turnRequestSchema, type MessageDTO, type TurnRequest } from '../../shared/types';
 import { Message } from './Message';
@@ -16,6 +16,7 @@ const startingPoints = [
 
 export function Thread({ conversationId, title = null, origin, onCreated, onChange, historyEmpty = false, target, onRecall, onTargetHandled }: { conversationId: string | null; title?: string | null; origin?: Conversation['origin']; onCreated: (id: string) => void; onChange: () => void; historyEmpty?: boolean; target: RecallItem | null; onRecall: (item: RecallItem) => void; onTargetHandled: () => void }) {
   const [state, dispatch] = useReducer(chatReducer, initialState);
+  const [draft, setDraft] = useState('');
   const [navigationError, setNavigationError] = useState<string | null>(null);
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -69,6 +70,10 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
     }
     onTargetHandled();
   }, [target, loading, loadError, state.messages, onTargetHandled]);
+  function clearPending() {
+    unacknowledged.current = null;
+    try { sessionStorage.removeItem('reprise.pending'); } catch { /* Browser storage is optional. */ }
+  }
   async function send(text: string, retry?: MessageDTO) {
     if (request.current) return;
     const controller = new AbortController(); request.current = controller; stopRequested.current = false;
@@ -79,24 +84,36 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
     try { sessionStorage.setItem('reprise.pending', JSON.stringify(input)); } catch { /* Sending works without browser storage. */ }
     following.current = true; setNavigationError(null);
     dispatch({ type: 'begin', retry: Boolean(retry), user: pendingUser(text) });
+    let rejected = false;
     try {
       await sendTurn(input, controller.signal, event => {
         if (!mounted.current || request.current !== controller) return;
         if (event.type === 'turn.started') {
-          unacknowledged.current = null;
-          try { sessionStorage.removeItem('reprise.pending'); } catch { /* Browser storage is optional. */ }
+          clearPending();
           id.current = event.conversationId; onCreated(event.conversationId);
         }
         dispatch({ type: 'event', event });
       });
     } catch (error) {
-      if (mounted.current) dispatch({ type: 'error', message: controller.signal.aborted ? 'Answer interrupted. Retry your saved message.' : error instanceof Error ? error.message : 'Connection lost. Retry your saved message.' });
+      if (mounted.current) {
+        rejected = error instanceof ApiError && !error.retryable;
+        if (rejected) {
+          clearPending();
+          if (!input.retryOfUserMessageId) setDraft(current => current || input.text);
+        }
+        dispatch({ type: rejected ? 'rejected' : 'error', message: controller.signal.aborted ? 'Answer interrupted. Retry your saved message.' : error instanceof Error ? error.message : 'Connection lost. Retry your saved message.' });
+      }
     } finally {
       if (mounted.current) {
         // The DB is authoritative, including completed-request replay and failed attempts.
         if (id.current && !unacknowledged.current) {
           try { const detail = await getConversation(id.current, AbortSignal.timeout(5000)); if (mounted.current) dispatch({ type: 'load', messages: detail.messages }); }
-          catch { if (mounted.current) setNavigationError('Could not refresh this conversation. Reopen it from the conversation list to load saved messages.'); }
+          catch {
+            if (mounted.current) {
+              if (rejected) setLoadError(true);
+              else setNavigationError('Could not refresh this conversation. Reopen it from the conversation list to load saved messages.');
+            }
+          }
         }
         if (mounted.current) { request.current = null; dispatch({ type: 'idle' }); onChange(); }
       }
@@ -154,7 +171,7 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
         <div ref={bottom} />
       </div>
     </div>
-    <Composer busy={state.busy} disabled={loading || loadError || !state.busy && Boolean(request.current || unacknowledged.current)} onSend={send} onStop={stop} />
+    <Composer busy={state.busy} disabled={loading || loadError || !state.busy && Boolean(request.current || unacknowledged.current)} text={draft} onTextChange={setDraft} onSend={send} onStop={stop} />
   </main>;
 }
 

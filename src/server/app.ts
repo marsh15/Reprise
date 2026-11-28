@@ -71,7 +71,7 @@ export function createApp(config: Config, clock: Clock, services?: { repo: Repo;
     error: { code: 'not_found', message: 'API route not found.', retryable: false },
   }, 404));
   app.onError((error, c) => {
-    if (error instanceof TurnError) return c.json({ error: { code: error.code, message: error.message, retryable: error.status === 409 } }, error.status);
+    if (error instanceof TurnError) return c.json({ error: { code: error.code, message: error.message, retryable: error.retryable } }, error.status);
     return c.json({
     error: { code: 'internal', message: 'An internal error occurred.', retryable: true },
   }, 500);

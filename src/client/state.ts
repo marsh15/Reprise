@@ -1,12 +1,13 @@
 import type { MessageDTO, TurnEvent } from '../shared/types';
 export type ChatState = { messages: MessageDTO[]; busy: boolean; assistantId: string | null; error: string | null };
 export const initialState: ChatState = { messages: [], busy: false, assistantId: null, error: null };
-type Action = { type: 'load'; messages: MessageDTO[] } | { type: 'begin'; user: MessageDTO; retry: boolean } | { type: 'event'; event: TurnEvent } | { type: 'error'; message: string } | { type: 'idle' };
+type Action = { type: 'load'; messages: MessageDTO[] } | { type: 'begin'; user: MessageDTO; retry: boolean } | { type: 'event'; event: TurnEvent } | { type: 'error' | 'rejected'; message: string } | { type: 'idle' };
 export function chatReducer(state: ChatState, action: Action): ChatState {
   switch (action.type) {
     case 'load': return { ...state, messages: action.messages, error: action.messages.some(message => message.id === state.assistantId && message.status === 'complete') ? null : state.error };
     case 'begin': return { ...state, busy: true, assistantId: null, error: null, messages: action.retry ? state.messages : [...state.messages, action.user] };
     case 'idle': return { ...state, busy: false };
+    case 'rejected': return { ...state, busy: false, error: action.message, messages: state.messages.filter(message => message.id !== 'pending') };
     case 'error': return { ...state, busy: false, error: action.message, messages: state.messages.map(message => message.id === state.assistantId ? { ...message, status: 'interrupted' } : message) };
     case 'event': {
       const event = action.event;

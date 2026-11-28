@@ -7,7 +7,7 @@ import { recallItems } from '../../shared/memory';
 import type { RunTurn } from '../agent/runTurn';
 
 export class TurnError extends Error {
-  constructor(public code: string, message: string, public status: 404 | 409) { super(message); }
+  constructor(public code: string, message: string, public status: 404 | 409, public retryable = false) { super(message); }
 }
 
 export function createTurnService(repo: Repo, runTurn: RunTurn, clock: Clock, model: string) {
@@ -15,9 +15,9 @@ export function createTurnService(repo: Repo, runTurn: RunTurn, clock: Clock, mo
   const deleting = new Set<string>();
   let closing = false;
   function prepare(input: TurnRequest) {
-    if (closing) throw new TurnError('shutting_down', 'Server is shutting down. Retry shortly.', 409);
+    if (closing) throw new TurnError('shutting_down', 'Server is shutting down. Retry shortly.', 409, true);
     if ([...active.values()].some(turn => turn.clientMessageId === input.clientMessageId)) {
-      throw new TurnError('turn_in_progress', 'An answer for this request is already running.', 409);
+      throw new TurnError('turn_in_progress', 'An answer for this request is already running.', 409, true);
     }
     const requestMessage = repo.findClientMessage(input.clientMessageId);
     const attempt = requestMessage?.role === 'assistant' ? requestMessage : undefined;
@@ -26,18 +26,18 @@ export function createTurnService(repo: Repo, runTurn: RunTurn, clock: Clock, mo
       throw new TurnError('idempotency_conflict', 'This request id belongs to a different message.', 409);
     }
     let user: StoredMessage;
-    if (existing && deleting.has(existing.conversationId)) throw new TurnError('conversation_deleting', 'Conversation is being deleted.', 409);
+    if (existing && deleting.has(existing.conversationId)) throw new TurnError('conversation_deleting', 'Conversation is being deleted.', 409, true);
     if (existing) {
       const reply = repo.getReply(existing.id);
-      if (active.has(existing.conversationId)) throw new TurnError('turn_in_progress', 'An answer is already running.', 409);
+      if (active.has(existing.conversationId)) throw new TurnError('turn_in_progress', 'An answer is already running.', 409, true);
       if (attempt) return replay(existing, attempt);
       if (reply?.status === 'complete') return replay(existing, reply);
       if (!input.retryOfUserMessageId) return replay(existing, reply);
     }
     const conversationId = input.conversationId ?? existing?.conversationId;
     if (conversationId && !repo.getConversation(conversationId)) throw new TurnError('not_found', 'Conversation not found.', 404);
-    if (conversationId && deleting.has(conversationId)) throw new TurnError('conversation_deleting', 'Conversation is being deleted.', 409);
-    if (conversationId && active.has(conversationId)) throw new TurnError('turn_in_progress', 'An answer is already running.', 409);
+    if (conversationId && deleting.has(conversationId)) throw new TurnError('conversation_deleting', 'Conversation is being deleted.', 409, true);
+    if (conversationId && active.has(conversationId)) throw new TurnError('turn_in_progress', 'An answer is already running.', 409, true);
     if (input.retryOfUserMessageId) {
       const original = repo.getMessage(input.retryOfUserMessageId);
       if (!original || original.role !== 'user' || original.conversationId !== conversationId || original.content !== input.text || existing && existing.id !== original.id) {

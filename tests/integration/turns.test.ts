@@ -50,7 +50,9 @@ it('replays completed duplicate ids without creating rows, conversations, or mod
 });
 it('rejects an active duplicate and a second request in the same conversation', async () => {
   const request = input(); const prepared = turns.prepare(request);
-  expect((await post(request)).status).toBe(409);
+  const running = await post(request);
+  expect(running.status).toBe(409);
+  expect(await running.json()).toMatchObject({ error: { code: 'turn_in_progress', retryable: true } });
   expect((await post({ ...input(), conversationId: prepared.conversationId })).status).toBe(409);
   await prepared.run(async () => {});
   expect(repo.getConversationMessages(prepared.conversationId)).toHaveLength(2);
@@ -109,7 +111,9 @@ it('rejects stale retries and mismatched duplicate ids', async () => {
   expect((await post({ ...request, retryOfUserMessageId: randomUUID() })).status).toBe(409);
   const user = repo.getConversationMessages(conversationId)[0];
   await collect(await post({ ...input(), conversationId }));
-  expect((await post({ ...input(), conversationId, retryOfUserMessageId: user.id })).status).toBe(409);
+  const stale = await post({ ...input(), conversationId, retryOfUserMessageId: user.id });
+  expect(stale.status).toBe(409);
+  expect(await stale.json()).toMatchObject({ error: { code: 'invalid_retry', retryable: false } });
   expect((await post({ ...request, conversationId: randomUUID() })).status).toBe(409);
 });
 it.each([

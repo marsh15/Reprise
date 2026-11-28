@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest';
-import { readEvents } from '../../src/client/api';
+import { expect, it, vi } from 'vitest';
+import { readEvents, sendTurn } from '../../src/client/api';
 import { chatReducer, initialState } from '../../src/client/state';
 import type { TurnEvent } from '../../src/shared/types';
 const ids = { conversationId: '28c19009-e219-4219-a3fd-be6c58c97100', userMessageId: '28c19009-e219-4219-a3fd-be6c58c97101', assistantMessageId: '28c19009-e219-4219-a3fd-be6c58c97102', traceId: '28c19009-e219-4219-a3fd-be6c58c97103' };
@@ -70,4 +70,22 @@ it('clears a lost-terminal warning only when the authoritative active answer is 
   expect(chatReducer(dropped, { type: 'load', messages: [answer] }).error).toBeNull();
   expect(chatReducer(dropped, { type: 'load', messages: [{ ...answer, status: 'interrupted' }] }).error).toBe('Connection lost');
   expect(chatReducer(dropped, { type: 'load', messages: [{ ...answer, id: ids.traceId }] }).error).toBe('Connection lost');
+});
+
+it.each([false, true])('preserves the API retryability flag (%s) even for conflicts', async retryable => {
+  const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ error: {
+    code: retryable ? 'turn_in_progress' : 'invalid_retry', message: 'Turn rejected', retryable,
+  } }, { status: 409 }));
+  try {
+    await expect(sendTurn({ text: 'Question', clientMessageId: ids.traceId, timezone: 'UTC' }, new AbortController().signal, () => {}))
+      .rejects.toMatchObject({ message: 'Turn rejected', retryable });
+  } finally { fetchMock.mockRestore(); }
+});
+
+it('discards only the unsaved message after an explicit rejection', () => {
+  const saved = { id: ids.userMessageId, role: 'user' as const, content: 'Saved question', status: 'complete' as const, createdAt: '', localDate: '', seq: 1, replyTo: null };
+  const pending = { ...saved, id: 'pending', content: 'Unsaved question' };
+  const state = { ...initialState, busy: true, messages: [saved, pending] };
+  expect(chatReducer(state, { type: 'rejected', message: 'Turn rejected' })).toMatchObject({ busy: false, messages: [saved], error: 'Turn rejected' });
+  expect(chatReducer(state, { type: 'error', message: 'Connection lost' }).messages).toEqual([saved, pending]);
 });
