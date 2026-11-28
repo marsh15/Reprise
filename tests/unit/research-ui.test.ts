@@ -17,6 +17,13 @@ it('renders citations in prose and table cells, leaves code alone, and explains 
   expect(html).toContain('[?]'); expect(html).toContain('<code>code [1]</code>'); expect(html).toContain('noopener noreferrer');
   expect(html).toContain('Demo fixture'); expect(html).toContain('1 search');
 });
+it('shows a known observation as unchecked when an older table citation has no stored check', () => {
+  const content = '| Plan | Price\n| --- | ---\n| Demo | $90 [1]\n\nUnknown [2].';
+  const html = renderToStaticMarkup(createElement(Message, { message: { ...message, content, evidence: { searches: [search], sources: [source], citations: [] } } }));
+  expect(html).toContain('href="https://example.com/pricing"');
+  expect(html).toContain('No numbers or dates checked.');
+  expect(html).toContain('Source 2: no matching source');
+});
 it('blocks model-supplied executable URLs and never uses them for citation pills', () => {
   const html = renderToStaticMarkup(createElement(Message, { message: { ...message, content: '[bad](javascript:alert) [1]' } }));
   expect(html).not.toContain('javascript:'); expect(html).toContain('href="https://example.com/pricing"');

@@ -44,3 +44,26 @@ it('does not pool different claims when closing emphasis follows sentence punctu
     { marker: 1, state: 'unverified' }, { marker: 2, state: 'unverified' },
   ]);
 });
+
+it.each(['| Plan | Price', 'Plan | Price'])('checks the last cell without a trailing pipe (%s)', header => {
+  const row = header.startsWith('|') ? '| Demo | $90 [1]' : 'Demo | $90 [1]';
+  const table = `${header}\n--- | ---\n${row}`;
+  expect(checkCitations(table, registry)).toMatchObject([{ marker: 1, state: 'verified' }]);
+  expect(checkCitations(table.replace('$90', '$900'), registry)).toMatchObject([{ marker: 1, state: 'unverified' }]);
+});
+
+it('checks publication and retrieval dates against their own roles', () => {
+  const dates = new Map([[1, { sourceId: 'a', text: 'Pricing effective November 23, 2026.', publishedAt: '2026-11-01', retrievedAt: '2026-11-26T12:00:00Z' }]]);
+  expect(checkCitations('Published **November 1, 2026** and retrieved on 26 November 2026 [1].', dates)[0].state).toBe('verified');
+  expect(checkCitations('Published November 26, 2026 and retrieved on 1 November 2026 [1].', dates)[0].state).toBe('unverified');
+  expect(checkCitations('Publication date of November 26, 2026 and retrieval date of November 1, 2026 [1].', dates)[0].state).toBe('unverified');
+  expect(checkCitations('Retrieved November 26, 2026 and effective November 26, 2026 [1].', dates)[0].state).toBe('unverified');
+  expect(checkCitations('Published November 1, 2026 and effective November 23, 2026 [1].', dates)[0].state).toBe('verified');
+});
+
+it('recognizes an adjacent LTS label without treating a prerelease as stable', () => {
+  const releases = new Map([[1, { sourceId: 'lts', text: 'Download v26.13.1LTS latest release' }], [2, { sourceId: 'alpha', text: 'Download v26.13.1-alpha.2 for testing' }]]);
+  expect(checkCitations('Latest LTS v26.13.1 [1].', releases)[0].state).toBe('verified');
+  expect(checkCitations('Stable v26.13.1 [2].', releases)[0].state).toBe('unverified');
+  expect(checkCitations('Prerelease v26.13.1-alpha.2 [2].', releases)[0].state).toBe('verified');
+});

@@ -6,16 +6,18 @@ export function citationMarkers(text: string): number[] {
   return [...text.matchAll(MARKERS)].flatMap(match => match[1].split(',').map(Number));
 }
 const month = '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)';
-const tokenPattern = new RegExp(`[$€£₹]\\s?\\d[\\d,]*(?:\\.\\d+)?|\\d[\\d,]*(?:\\.\\d+)?\\s?(?:USD|EUR|GBP|INR)\\b|\\d+(?:\\.\\d+)?%|\\bv?\\d+(?:\\.\\d+){2,}\\b|\\b\\d{4}-\\d{2}-\\d{2}(?=T|\\b)|\\b\\d{1,2} ${month}(?: \\d{4})?\\b|\\b${month} \\d{1,2}(?:, \\d{4})?\\b|\\b\\d[\\d,]*(?:\\.\\d+)?\\b`, 'gi');
-// "captured <date>" names an observation's recorded retrieval time. Only a date directly governed by that word takes
-// the retrieval role; "published", "announced", "effective" or "updated" dates still need excerpt or publication support.
-const capturedDate = new RegExp(`\\bcaptured:?\\s+(?:on\\s+)?(\\d{4}-\\d{2}-\\d{2}|\\d{1,2} ${month}(?: \\d{4})?|${month} \\d{1,2}(?:, \\d{4})?)(?![\\w-])`, 'gi');
+const version = /v?(\d+(?:\.\d+){2,})(-[a-z0-9]+(?:[.-][a-z0-9]+)*)?/i;
+const tokenPattern = new RegExp(`[$€£₹]\\s?\\d[\\d,]*(?:\\.\\d+)?|\\d[\\d,]*(?:\\.\\d+)?\\s?(?:USD|EUR|GBP|INR)\\b|\\d+(?:\\.\\d+)?%|\\b${version.source}(?=\\b|LTS\\b)|\\b\\d{4}-\\d{2}-\\d{2}(?=T|\\b)|\\b\\d{1,2} ${month}(?: \\d{4})?\\b|\\b${month} \\d{1,2}(?:, \\d{4})?\\b|\\b\\d[\\d,]*(?:\\.\\d+)?\\b`, 'gi');
+const exactVersion = new RegExp(`^${version.source}$`, 'i');
+const datedRole = new RegExp(`\\b(published|publication date|retrieved|retrieval date|captured|capture date):?\\s+(?:(?:on|is|was|of)\\s+)?(\\d{4}-\\d{2}-\\d{2}|\\d{1,2} ${month}(?: \\d{4})?|${month} \\d{1,2}(?:, \\d{4})?)(?![\\w-])`, 'gi');
+const dateField = (role: string) => /^pub/i.test(role) ? 'publishedAt' : 'retrievedAt';
 type Token = { raw: string; normalized: string };
 function tokens(text: string): Token[] {
   const clean = text.replace(MARKERS, '');
   return [...clean.matchAll(tokenPattern)].flatMap(([raw]) => {
     if (/^\d[\d,.]*$/.test(raw) && raw.replace(/[^1-9]/g, '').length < 2 && Number(raw.replaceAll(',', '')) < 10) return [];
-    if (/^v?\d+(?:\.\d+){2,}$/i.test(raw)) return [{ raw, normalized: 'version:' + raw.replace(/^v/i, '').split('.').map(Number).join('.') }];
+    const release = raw.match(exactVersion);
+    if (release) return [{ raw, normalized: 'version:' + release[1].split('.').map(Number).join('.') + (release[2]?.toLowerCase() ?? '') }];
     let normalized = raw.toLowerCase().replace(/\b(january|february|march|april|june|july|august|september|october|november|december)\b/g, m => m.slice(0, 3));
     normalized = normalized.replaceAll(',', '').replace(/\d+(?:\.\d+)?/g, n => String(Number(n))).replace(/\s+/g, ' ').trim();
     normalized = normalized.replace(/\b(usd|eur|gbp|inr)\b/g, currency => ({ usd: '$', eur: '€', gbp: '£', inr: '₹' })[currency]!);
@@ -47,23 +49,28 @@ export function checkCitations(text: string, registry: Map<number, CitationSourc
   const subjects = [...new Set([...registry.values()].flatMap(s => s.subject ? [s.subject] : []))];
   for (const sentence of citationStatements(text)) {
     const markers = [...new Set(citationMarkers(sentence))];
-    const captured = tokens([...sentence.matchAll(capturedDate)].map(match => match[1]).join(' '));
-    const required = tokens(sentence.replace(capturedDate, ' '));
-    const evidence = markers.flatMap(n => {
-      const source = registry.get(n);
-      const publication = /\bpublish/i.test(sentence) ? source?.publishedAt : '';
-      const retrieval = /\bretriev/i.test(sentence) ? source?.retrievedAt : '';
-      const dates = tokens([publication, retrieval].filter(Boolean).join(' ')).filter(t => t.normalized.startsWith('date:'));
-      return [...tokens(source?.text ?? ''), ...dates];
-    });
-    const retrievalDates = markers.flatMap(n => tokens(registry.get(n)?.retrievedAt ?? '').filter(t => t.normalized.startsWith('date:')));
-    const missing = [...required.filter(token => !supported(token, evidence)),
-      ...captured.filter(token => !supported(token, [...evidence, ...retrievalDates]))];
+    if (!markers.length) continue;
+    const plain = sentence.replace(/[*_`]/g, '');
+    const roleDates = [...plain.matchAll(datedRole)];
+    const required = tokens(plain.replace(datedRole, ' '));
+    const evidence = markers.flatMap(n => tokens(registry.get(n)?.text ?? ''));
+    const missing = required.filter(token => !supported(token, evidence));
+    for (const [, role, date] of roleDates) {
+      const field = dateField(role);
+      const datedEvidence = markers.flatMap(n => {
+        const source = registry.get(n);
+        const metadata = source?.[field];
+        if (metadata) return tokens(metadata);
+        return [...(source?.text ?? '').matchAll(datedRole)].flatMap(([, excerptRole, excerptDate]) =>
+          dateField(excerptRole) === field ? tokens(excerptDate) : []);
+      });
+      missing.push(...tokens(date).filter(token => !supported(token, datedEvidence)));
+    }
     for (const marker of markers) {
       const source = registry.get(marker);
       const named = subjects.filter(subject => sentence.match(/\b[A-Z][a-zA-Z]+\b/g)?.some(word => word.toLowerCase() === subject.toLowerCase()));
       const mismatched = source?.identity && named.length > 0 && !named.some(subject => new RegExp(`\\b${subject}\\b`, 'i').test(source.identity!));
-      const state = !source ? 'invalid' : mismatched ? 'unverified' : missing.length ? 'unverified' : required.length || captured.length ? 'verified' : 'unchecked';
+      const state = !source ? 'invalid' : mismatched ? 'unverified' : missing.length ? 'unverified' : required.length || roleDates.length ? 'verified' : 'unchecked';
       const record: CitationRecord = { marker, sourceId: source?.sourceId ?? null, state,
         detail: !source ? 'No matching source.' : mismatched ? `Cited observation does not name ${named.join(' or ')}; check attribution.` : missing.length ? `not found in cited excerpt: ${[...new Set(missing.map(t => t.raw))].join(', ')}` : null };
       if (!checked.has(marker) || severity[state] > severity[checked.get(marker)!.state]) checked.set(marker, record);
@@ -76,11 +83,21 @@ export function citationStatements(text: string): string[] {
   // A marker after sentence punctuation still cites that sentence, not the next one.
   const attached = text.replace(/([.!?])([*_`]+)(?=\s|$)/g, '$2$1')
     .replace(/([.!?])[ \t]*((?:\[\d{1,3}(?:\s*,\s*\d{1,3})*\][ \t]*)+)/g, '$2$1 ');
-  return attached.split('\n').flatMap(line => {
+  const rows = attached.split('\n').map(line => {
+    const cells = line.trim().split(/(?<!\\)\|/);
+    const leading = cells.length > 1 && cells[0] === '';
+    const trailing = cells.length > 1 && cells.at(-1) === '';
+    return { line, leading, hasPipe: cells.length > 1, cells: cells.slice(leading ? 1 : 0, trailing ? -1 : cells.length) };
+  });
+  let inTable = false;
+  return rows.flatMap(({ line, leading, hasPipe, cells }, index) => {
+    if (!line.trim()) inTable = false;
+    const separator = rows[index + 1];
+    if (hasPipe && separator?.cells.length === cells.length && separator.cells.every(cell => /^\s*:?-+:?\s*$/.test(cell))) inTable = true;
     // Table cells are independent claims; retain the row subject for attribution.
-    const cells = line.trim().startsWith('|') ? line.split(/(?<!\\)\|/).slice(1, -1) : [line];
-    return cells.flatMap((cell, index) => {
-      const claim = cells.length > 1 && index > 0 ? `${cells[0]}: ${cell}` : cell;
+    const claims = leading || (inTable && hasPipe) ? cells : [line];
+    return claims.flatMap((cell, index) => {
+      const claim = claims.length > 1 && index > 0 ? `${claims[0]}: ${cell}` : cell;
       return claim.split(/(?<=\]);\s*|(?<=\]),\s*|(?<=\])\s+(?:and|while|versus)\s+|(?<=[.!?])\s+(?=[*_`]*[A-Z0-9"“(])/);
     });
   });

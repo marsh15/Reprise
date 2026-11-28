@@ -39,7 +39,9 @@ export function Message({ message, running = false, onRecall, highlighted = fals
         const observations = message.evidence?.sources.filter(source => source.n === n) ?? [];
         const record = message.evidence?.citations.find(c => c.marker === n);
         const source = observations.find(source => source.sourceId === record?.sourceId) ?? observations[0];
-        const citation = record ?? (running && source ? { marker: n, sourceId: source.sourceId, state: 'unchecked' as const, detail: null } : undefined);
+        // Older answers can have a stored observation but no citation check for this marker.
+        const citation = record ?? (source && (running || observations.length === 1)
+          ? { marker: n, sourceId: source.sourceId, state: 'unchecked' as const, detail: null } : undefined);
         if (!citation && running) return <span className="citation-marker is-pending">[{n}]</span>;
         return <Citation marker={n} citation={citation} source={source} observations={observations} searchIds={message.evidence?.searches.map(search => search.id)} />;
       } }}>{message.content}</Markdown></div>}
