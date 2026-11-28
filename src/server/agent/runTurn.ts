@@ -38,6 +38,8 @@ export function createRunTurn(llm: Llm, config: Config, options: {
     const evidence: Evidence = { searches: [], sources: registry.sources, citations: [] };
     const seen = new Set<string>();
     const researchSignal = AbortSignal.any([signal, AbortSignal.timeout(budget.researchDeadlineMs)]);
+    // The SDK's fetch timeout ends at response headers. Keep a deadline through the final SSE body.
+    const finalModelSignal = () => AbortSignal.any([signal, AbortSignal.timeout(budget.finalModelTimeoutMs)]);
     const recalledIds = new Set(memory.recalledTurns.flatMap(t => [t.userMessage.id, ...(t.assistantMessage ? [t.assistantMessage.id] : [])]));
     const recent = memory.currentConversation.filter(message => !recalledIds.has(message.id));
     const context: ChatCompletionMessageParam[] = assembleMessages(recent, userText, buildContextBlock(memory, registry.sources, userText));
@@ -51,7 +53,7 @@ export function createRunTurn(llm: Llm, config: Config, options: {
         if (!toolsAllowed) context.push({ role: 'system', content: FINAL_NOTE });
         let calls;
         try {
-          calls = await modelStep({ llm, config, messages: [...context, ...(registry.sources.length ? [{ role: 'system' as const, content: sourceIndex(registry.sources, historicalIds) }] : [])], signal: toolsAllowed ? researchSignal : signal,
+          calls = await modelStep({ llm, config, messages: [...context, ...(registry.sources.length ? [{ role: 'system' as const, content: sourceIndex(registry.sources, historicalIds) }] : [])], signal: toolsAllowed ? researchSignal : finalModelSignal(),
             toolsAllowed, emit, stats, started, onText: draft => { text = draft; }, onReset: () => { text = ''; } });
         } catch (error) {
           if (toolsAllowed && researchSignal.aborted && !signal.aborted) {
@@ -59,7 +61,7 @@ export function createRunTurn(llm: Llm, config: Config, options: {
             await emit({ type: 'answer.reset' });
             // A truncated model step has no complete tool-call message to replay.
             context.push({ role: 'system', content: FINAL_NOTE });
-            await modelStep({ llm, config, messages: [...context, ...(registry.sources.length ? [{ role: 'system' as const, content: sourceIndex(registry.sources, historicalIds) }] : [])], signal, toolsAllowed: false, emit, stats, started,
+            await modelStep({ llm, config, messages: [...context, ...(registry.sources.length ? [{ role: 'system' as const, content: sourceIndex(registry.sources, historicalIds) }] : [])], signal: finalModelSignal(), toolsAllowed: false, emit, stats, started,
               onText: draft => { text = draft; }, onReset: () => { text = ''; } });
             break;
           }

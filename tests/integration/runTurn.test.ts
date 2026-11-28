@@ -1,5 +1,6 @@
 import { emptyPacket } from '../helpers/memory';
 import { expect, it } from 'vitest';
+import OpenAI from 'openai';
 import { createRunTurn } from '../../src/server/agent/runTurn';
 import { parseConfig } from '../../src/server/config';
 import { fakeLlm } from '../helpers/fakeLlm';
@@ -31,4 +32,19 @@ it('counts cumulative provider usage once per model request', async () => {
   const fake = fakeLlm({ repeatUsage: true });
   const result = await createRunTurn(fake.llm, config)({ packet: emptyPacket(messages.slice(0, -1)), userText: messages.at(-1)!.content, signal: new AbortController().signal, emit: async () => {} });
   expect(result.stats).toMatchObject({ inputTokens: 10, outputTokens: 2, modelCalls: 1, usageComplete: true });
+});
+
+it('times out a final model stream that stalls after sending a partial answer', async () => {
+  const llm = new OpenAI({ apiKey: 'fake', maxRetries: 0, fetch: async (_url, init) => {
+    const signal = init?.signal;
+    const body = new ReadableStream({ start(controller) {
+      controller.enqueue(new TextEncoder().encode('data: {"choices":[{"index":0,"delta":{"content":"Partial answer"}}]}\n\n'));
+      signal?.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+    } });
+    return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } });
+  } });
+  const result = await createRunTurn(llm, config, { budget: { maxRounds: 0, finalModelTimeoutMs: 30 } })({
+    packet: emptyPacket([]), userText: 'Hello', signal: AbortSignal.timeout(1000), emit: async () => {},
+  });
+  expect(result).toMatchObject({ text: 'Partial answer', status: 'failed', error: 'model_or_stream_failure' });
 });
