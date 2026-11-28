@@ -34,7 +34,7 @@ it('runs the real process, aborts on socket loss, persists across restart, and s
     });
   }
   async function stop() {
-    if (!child || child.exitCode !== null) return;
+    if (!child || child.exitCode !== null || child.signalCode !== null) return;
     const exited = new Promise<void>(resolve => child!.once('exit', () => resolve()));
     child.kill('SIGTERM'); await exited;
   }
@@ -63,10 +63,19 @@ it('runs the real process, aborts on socket loss, persists across restart, and s
     expect((await messages(conversationId))[1].status).toBe('interrupted');
     // Graceful shutdown also interrupts an active provider stream and drains persistence.
     const response = await post('slow shutdown'); const events: TurnEvent[] = [];
+    const exiting = new Promise<number | null>(resolve => child!.once('exit', resolve));
+    let shutdownRequested = false;
     const reading = readEvents(response.body!, event => {
-      events.push(event); if (event.type === 'answer.delta') child!.kill('SIGTERM');
+      events.push(event);
+      if (event.type === 'answer.delta' && !shutdownRequested) {
+        shutdownRequested = true;
+        child!.kill('SIGTERM');
+      }
     });
-    await reading; await stop(); await start();
+    await reading;
+    expect(shutdownRequested).toBe(true);
+    expect(await exiting).toBe(0);
+    await start();
     const shutdownId = (events[0] as Extract<TurnEvent, { type: 'turn.started' }>).conversationId;
     expect((await messages(shutdownId))[1].status).toBe('interrupted');
   } finally { await stop(); await provider.close(); rmSync(dir, { recursive: true, force: true }); }
