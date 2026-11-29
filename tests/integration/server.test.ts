@@ -5,12 +5,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { startFakeProvider } from '../helpers/fakeProvider';
 import { readEvents } from '../../src/client/api';
 import type { TurnEvent } from '../../src/shared/types';
 
 it('runs the real process, aborts on socket loss, persists across restart, and serves the SPA', async () => {
-  const provider = await startFakeProvider();
+  const provider = await startFakeProvider({ holdSlowResponses: true });
   const dir = mkdtempSync(join(tmpdir(), 'reprise-server-'));
   const reserve = createServer(); await new Promise<void>(resolve => reserve.listen(0, '127.0.0.1', resolve));
   const address = reserve.address(); if (!address || typeof address === 'string') throw new Error('port');
@@ -22,35 +23,53 @@ it('runs the real process, aborts on socket loss, persists across restart, and s
       LLM_API_KEY: 'fake', TAVILY_API_KEY: 'fake', LLM_BASE_URL: provider.url, PORT: String(port),
       LOG_LEVEL: 'info',
       REPRISE_DB_PATH: join(dir, 'reprise.db'), NODE_ENV: process.env.REPRISE_TEST_PRODUCTION ? 'production' : 'test', REPRISE_NOW: '2026-11-11T20:00:00Z' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const proc = child;
     await new Promise<void>((resolve, reject) => {
       let output = '';
-      const timeout = setTimeout(() => reject(new Error(`Server startup timed out: ${output}`)), 30_000);
+      const timeout = setTimeout(() => fail(new Error(`Server startup timed out: ${output}`)), 60_000);
+      function cleanup() {
+        clearTimeout(timeout);
+        proc.stdout?.off('data', capture);
+        proc.stderr?.off('data', capture);
+        proc.off('exit', exited);
+        proc.off('error', fail);
+      }
+      function fail(error: Error) { cleanup(); reject(error); }
+      function exited(code: number | null) { fail(new Error(`Server exited ${code}: ${output}`)); }
       const capture = (data: Buffer) => {
         output += String(data);
-        if (output.includes('server.listening')) { clearTimeout(timeout); resolve(); }
+        if (output.includes('server.listening')) { cleanup(); resolve(); }
       };
-      child!.stdout?.on('data', capture); child!.stderr?.on('data', capture);
-      child!.once('exit', code => { clearTimeout(timeout); reject(new Error(`Server exited ${code}: ${output}`)); });
+      proc.stdout?.on('data', capture); proc.stderr?.on('data', capture);
+      proc.once('exit', exited);
+      proc.once('error', fail);
     });
   }
   async function stop() {
-    if (!child || child.exitCode !== null || child.signalCode !== null) return;
-    const exited = new Promise<void>(resolve => child!.once('exit', () => resolve()));
+    if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return;
+    const exited = waitForExit(child);
     child.kill('SIGTERM'); await exited;
   }
-  async function post(text: string) {
-    return fetch(`${url}/api/turns`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientMessageId: randomUUID(), text, timezone: 'Asia/Kolkata' }) });
+  function request(path: string, options?: RequestInit) {
+    return fetch(url + path, { ...options, signal: AbortSignal.timeout(30_000) });
   }
-  async function list() { return (await (await fetch(`${url}/api/conversations`)).json()).conversations as { id: string }[]; }
-  async function messages(id: string) { return (await (await fetch(`${url}/api/conversations/${id}`)).json()).messages as { content: string; status: string }[]; }
+  async function post(text: string) {
+    return request('/api/turns', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clientMessageId: randomUUID(), text, timezone: 'Asia/Kolkata' }) });
+  }
+  async function list() { return (await (await request('/api/conversations')).json()).conversations as { id: string }[]; }
+  async function messages(id: string) { return (await (await request(`/api/conversations/${id}`)).json()).messages as { content: string; status: string }[]; }
   try {
     await start();
-    expect(await (await fetch(url)).text()).toContain('<div id="root">');
+    expect(await (await request('/')).text()).toContain('<div id="root">');
     await readEvents((await post('normal')).body!, () => {});
     const slow = await post('slow answer'); let conversationId = '';
     // Cancel the actual response reader after receiving one provider delta.
     const reader = slow.body!.getReader(); const decoder = new TextDecoder(); let received = '';
-    while (!received.includes('event: answer.delta')) { const chunk = await reader.read(); received += decoder.decode(chunk.value); }
+    while (!received.includes('event: answer.delta')) {
+      const chunk = await reader.read();
+      if (chunk.done) throw new Error('Turn stream closed before its first answer delta.');
+      received += decoder.decode(chunk.value, { stream: true });
+    }
     const started = received.match(/data: (\{[^\n]+\})/)!;
     conversationId = JSON.parse(started[1]).conversationId;
     await reader.cancel();
@@ -63,7 +82,7 @@ it('runs the real process, aborts on socket loss, persists across restart, and s
     expect((await messages(conversationId))[1].status).toBe('interrupted');
     // Graceful shutdown also interrupts an active provider stream and drains persistence.
     const response = await post('slow shutdown'); const events: TurnEvent[] = [];
-    const exiting = new Promise<number | null>(resolve => child!.once('exit', resolve));
+    const exiting = waitForExit(child!);
     let shutdownRequested = false;
     const reading = readEvents(response.body!, event => {
       events.push(event);
@@ -72,17 +91,30 @@ it('runs the real process, aborts on socket loss, persists across restart, and s
         child!.kill('SIGTERM');
       }
     });
-    await reading;
+    const [, exitCode] = await Promise.all([reading, exiting]);
     expect(shutdownRequested).toBe(true);
-    expect(await exiting).toBe(0);
+    expect(exitCode).toBe(0);
     await start();
     const shutdownId = (events[0] as Extract<TurnEvent, { type: 'turn.started' }>).conversationId;
     expect((await messages(shutdownId))[1].status).toBe('interrupted');
-  } finally { await stop(); await provider.close(); rmSync(dir, { recursive: true, force: true }); }
-}, 120_000);
+  } finally {
+    try { await stop(); }
+    finally { await provider.close(); rmSync(dir, { recursive: true, force: true }); }
+  }
+}, 300_000);
+
+async function waitForExit(child: ChildProcess) {
+  const timeout = setTimeout(() => child.kill('SIGKILL'), 30_000);
+  try {
+    const [code, signal] = await once(child, 'exit');
+    if (signal === 'SIGKILL') throw new Error('Server exceeded its shutdown deadline.');
+    return code as number | null;
+  } finally { clearTimeout(timeout); }
+}
 
 async function waitFor(check: () => Promise<boolean>) {
-  for (let attempt = 0; attempt < 100; attempt++) {
+  const deadline = performance.now() + 15_000;
+  while (performance.now() < deadline) {
     if (await check()) return;
     await new Promise(resolve => setTimeout(resolve, 25));
   }
