@@ -60,6 +60,8 @@ npm run dev
 
 Enter sends, Shift+Enter adds a line, and Stop or Esc interrupts generation. Retry reuses the latest question if its answer is incomplete and preserves previous attempts. Switching conversations or reloading disconnects the active stream. `npm run seed:demo -- --reset-fixtures` replaces entire demo conversations, including any messages added to them.
 
+Conversations initially show the latest 40 messages. Use **Load older messages** for earlier history or follow a recall chip directly to its original message. **Back to latest** returns to the current end of an older conversation view.
+
 ## Architecture
 
 ![Excalidraw diagram showing the React client, Node request admission and Hono API, turn orchestration, SQLite recall and evidence, and model and Tavily boundaries](docs/assets/reprise-architecture.svg)
@@ -114,10 +116,10 @@ The 28 November 2026 release verification recorded a 3/3 live smoke and a live-m
 
 ## Privacy and limits
 
-- **Local storage.** Reprise saves history and evidence in SQLite. The browser temporarily keeps unacknowledged requests in session storage. The loopback server is single-user and unauthenticated. Request admission protects against cross-origin browser access. Other local processes can reach the server. [Security design](docs/SECURITY-HARDENING.md)
+- **Local storage.** Reprise saves history and evidence in SQLite. The browser temporarily keeps each conversation's unacknowledged request in session storage. The loopback server is single-user and unauthenticated. Request admission protects against cross-origin browser access. Other local processes can reach the server. [Security design](docs/SECURITY-HARDENING.md)
 - **Provider data.** Generation sends the current question, recent messages, recalled context and excerpts to the model endpoint. Tavily receives model-generated search queries. Assistant Markdown does not fetch remote images automatically.
-- **Research budgets.** Up to three search rounds, five queries per round, ten distinct queries per turn and eight seconds per query. The research phase has a 25-second deadline. The final model stream has a 60-second deadline, separate from research. A turn uses up to four model calls, including any citation correction.
-- **Evidence quality.** Citation checks look for textual tokens and explicit date roles. Readers judge meaning, source quality and comparability. An observed difference between retrievals may leave the actual change date and cause unknown. Topic recall can miss paraphrases, and the provisional model can omit source qualifiers or demo disclosure. [Acceptance findings](docs/FINAL-ACCEPTANCE.md)
+- **Research budgets.** Up to three search rounds, five requests per round, ten distinct query and freshness pairs per turn and eight seconds per search. The research phase has a 25-second deadline. The final model stream has a 60-second deadline, separate from research. A turn uses up to four model calls, including any citation correction.
+- **Evidence quality.** Citation checks look for textual tokens and explicit date roles. Citation cards show the stored excerpt and observation dates. Readers judge meaning, source quality and comparability. An observed difference between retrievals may leave the actual change date and cause unknown. Topic recall can miss paraphrases, and the provisional model can omit source qualifiers or demo disclosure. [Acceptance findings](docs/FINAL-ACCEPTANCE.md)
 
 ## Further reading
 
