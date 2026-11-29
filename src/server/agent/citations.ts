@@ -7,22 +7,30 @@ export function citationMarkers(text: string): number[] {
 }
 const month = '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)';
 const version = /v?(\d+(?:\.\d+){2,})(-[a-z0-9]+(?:[.-][a-z0-9]+)*)?/i;
-const tokenPattern = new RegExp(`[$€£₹]\\s?\\d[\\d,]*(?:\\.\\d+)?|\\d[\\d,]*(?:\\.\\d+)?\\s?(?:USD|EUR|GBP|INR)\\b|\\d+(?:\\.\\d+)?%|\\b${version.source}(?=\\b|LTS\\b)|\\b\\d{4}-\\d{2}-\\d{2}(?=T|\\b)|\\b\\d{1,2} ${month}(?: \\d{4})?\\b|\\b${month} \\d{1,2}(?:, \\d{4})?\\b|\\b\\d[\\d,]*(?:\\.\\d+)?\\b`, 'gi');
+const number = String.raw`\d[\d,]*(?:\.\d+)?`;
+const sign = String.raw`(?:(?<![\w.])[+−-]\s*)?`;
+const money = String.raw`${sign}[$€£₹]\s*(?:[+−-]\s*)?${number}|${sign}\b${number}\s*(?:USD|EUR|GBP|INR)\b`;
+const pricePattern = new RegExp(money, 'i');
+export const hasPrice = (text: string) => pricePattern.test(text);
+const tokenPattern = new RegExp(`${money}|${sign}\\b${number}%|\\b${version.source}(?=\\b|LTS\\b)|\\b\\d{4}-\\d{2}-\\d{2}(?=T|\\b)|\\b\\d{1,2} ${month}(?: \\d{4})?\\b|\\b${month} \\d{1,2}(?:, \\d{4})?\\b|${sign}\\b${number}\\b`, 'gi');
 const exactVersion = new RegExp(`^${version.source}$`, 'i');
 const datedRole = new RegExp(`\\b(published|publication date|retrieved|retrieval date|captured|capture date):?\\s+(?:(?:on|is|was|of)\\s+)?(\\d{4}-\\d{2}-\\d{2}|\\d{1,2} ${month}(?: \\d{4})?|${month} \\d{1,2}(?:, \\d{4})?)(?![\\w-])`, 'gi');
 const dateField = (role: string) => /^pub/i.test(role) ? 'publishedAt' : 'retrievedAt';
 type Token = { raw: string; normalized: string };
 function tokens(text: string): Token[] {
   const clean = text.replace(MARKERS, '');
-  return [...clean.matchAll(tokenPattern)].flatMap(([raw]) => {
+  return [...clean.matchAll(tokenPattern)].flatMap(({ 0: raw, index }) => {
     if (/^\d[\d,.]*$/.test(raw) && raw.replace(/[^1-9]/g, '').length < 2 && Number(raw.replaceAll(',', '')) < 10) return [];
     const release = raw.match(exactVersion);
     if (release) return [{ raw, normalized: 'version:' + release[1].split('.').map(Number).join('.') + (release[2]?.toLowerCase() ?? '') }];
     let normalized = raw.toLowerCase().replace(/\b(january|february|march|april|june|july|august|september|october|november|december)\b/g, m => m.slice(0, 3));
     normalized = normalized.replaceAll(',', '').replace(/\d+(?:\.\d+)?/g, n => String(Number(n))).replace(/\s+/g, ' ').trim();
     normalized = normalized.replace(/\b(usd|eur|gbp|inr)\b/g, currency => ({ usd: '$', eur: '€', gbp: '£', inr: '₹' })[currency]!);
-    const money = normalized.match(/^(?:([$€£₹])\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*([$€£₹]))$/);
-    if (money) normalized = `${money[1] ?? money[4]}${money[2] ?? money[3]}`;
+    normalized = normalized.replaceAll('−', '-').replace(/^\+\s*/, '').replace(/^-\s*/, '-');
+    // An ASCII hyphen between two figures separates a range.
+    if (raw.startsWith('-') && /\d%?\s*$/.test(clean.slice(0, index))) normalized = normalized.slice(1);
+    const amount = normalized.match(/^(-)?(?:([$€£₹])\s*([+-])?\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*([$€£₹]))$/);
+    if (amount) normalized = `${amount[1] || amount[3] === '-' ? '-' : ''}${amount[2] ?? amount[6]}${amount[4] ?? amount[5]}`;
     const date = normalized.match(/^(?:(\d{4})-(\d{1,2})-(\d{1,2})|(\d{1,2}) ([a-z]{3})(?: (\d{4}))?|([a-z]{3}) (\d{1,2})(?: (\d{4}))?)$/);
     if (date) {
       const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -38,8 +46,11 @@ function tokens(text: string): Token[] {
 function supported(token: Token, evidence: Token[]): boolean {
   if (evidence.some(t => t.normalized === token.normalized)) return true;
   if (token.normalized.startsWith('date:*-')) return evidence.some(t => t.normalized.startsWith('date:') && t.normalized.split('-').slice(1).join('-') === token.normalized.split('-').slice(1).join('-'));
-  if (/^\d+(?:\.\d+)?$/.test(token.normalized)) {
-    return evidence.some(t => [...t.normalized.matchAll(/\d+(?:\.\d+)?/g)].some(([n]) => n === token.normalized));
+  if (/^-?\d+(?:\.\d+)?$/.test(token.normalized)) {
+    return evidence.some(t => {
+      const negative = t.normalized.startsWith('-');
+      return [...t.normalized.matchAll(/\d+(?:\.\d+)?/g)].some(([n]) => (negative ? '-' + n : n) === token.normalized);
+    });
   }
   return false;
 }

@@ -1,5 +1,19 @@
 import { expect, it } from 'vitest';
 import { checkCitations } from '../../src/server/agent/citations';
+
+it.each([
+  ['Change: -25%', 'Change: 25%', 'unverified'],
+  ['Change: 25%', 'Change: −25%', 'unverified'],
+  ['Adjustment: -$100', 'Adjustment: $100', 'unverified'],
+  ['Adjustment: $100', 'Adjustment: $-100', 'unverified'],
+  ['Adjustment: −100 USD', 'Adjustment: $-100.00', 'verified'],
+  ['Delta: -20', 'Delta: 20 seats', 'unverified'],
+  ['Delta: 20', 'Delta: -20 seats', 'unverified'],
+  ['Change: +25%', 'Change: 25%', 'verified'],
+  ['Range: $100–$200', 'Range: $100 - $200', 'verified'],
+])('checks the sign in %s against %s', (claim, excerpt, expected) => {
+  expect(checkCitations(claim + ' [1].', new Map([[1, { sourceId: 'a', text: excerpt }]]))[0].state).toBe(expected);
+});
 const registry = new Map([[1, { sourceId: 'a', text: 'Price $90.00, 25%, 12 November 2026. 20 seats. 2026-11-12.' }], [2, { sourceId: 'b', text: 'Price €80. Published November 13, 2026.' }]]);
 it.each([
   ['Costs $90 [1].', 'verified'], ['Costs 90 USD [1].', 'verified'], ['Costs $90.00 [1].', 'verified'],

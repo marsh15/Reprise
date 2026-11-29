@@ -11,7 +11,7 @@ import { createClock } from '../clock';
 import { BUDGET } from './budget';
 import { assembleMessages, buildContextBlock } from './prompt';
 import { createSourceRegistry, sourceIndex } from './sourceRegistry';
-import { checkCitations, citationMarkers, citationStatements } from './citations';
+import { checkCitations, citationMarkers, citationStatements, hasPrice } from './citations';
 import { modelStep } from './modelStep';
 import { researchRound, type ResearchBudget } from './researchRound';
 
@@ -21,7 +21,7 @@ export type RunTurn = (input: { packet: RecallPacket; userText: string; signal: 
 const FINAL_NOTE = 'Research budget reached. Answer now using the evidence above; say clearly what you could not verify.';
 const CITATION_REVISION = 'Revise your last answer. Keep its conclusions and supported facts. Check each cited figure against its actual excerpt. Label each source date explicitly as Published or Retrieved and match it to that metadata. Remove unsupported figures and dates. Place each price citation immediately after its supported clause, within the same sentence or table cell. Remove redundant prices from verdicts and unsupported historical amounts or totals. Do not add claims or use tools. Return the full revised answer.';
 const hasUncitedPrice = (answer: string) => citationStatements(answer).some(statement =>
-  /[$€£₹]\s*\d|\d\s*(?:USD|EUR|GBP|INR)\b/i.test(statement) && !citationMarkers(statement).length);
+  hasPrice(statement) && !citationMarkers(statement).length);
 export function createRunTurn(llm: Llm, config: Config, options: {
   search?: Search; now?: () => Date; budget?: Partial<ResearchBudget>;
 } = {}): RunTurn {

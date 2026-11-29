@@ -54,3 +54,17 @@ it('checks a labelled comparison difference without accepting a wrong direction 
   expect(citationIntegrity({ ...row.result, text: prefix + 'The difference is €10/month.' })).toContain('uncited numerical source claim');
   expect(citationIntegrity({ ...row.result, text: prefix + 'Birch costs $10/month.' })).toContain('uncited numerical source claim');
 });
+it('requires compatible billing cadence and the full rate unit for calculated differences', async () => {
+  const { row } = await run('R2');
+  const text = 'Birch costs $35 per seat per month [3]. Cedar costs $25 per seat per month [4]. Birch is $10 more per seat per month.';
+  const compare = (cedarTerms: string) => citationIntegrity({
+    ...row.result, text, evidence: {
+      ...row.result.evidence!, sources: row.result.evidence!.sources.map(source =>
+        source.n === 3 ? { ...source, excerpt: 'Birch costs $35 per seat/month billed annually.' } :
+        source.n === 4 ? { ...source, excerpt: 'Cedar costs $25 per seat/month ' + cedarTerms } : source),
+    },
+  });
+  expect(compare('with annual billing.')).toEqual([]);
+  expect(compare('billed monthly.')).toContain('uncited numerical source claim');
+  expect(compare('with unspecified billing.')).toContain('uncited numerical source claim');
+});

@@ -1,4 +1,4 @@
-import { checkCitations, citationMarkers, citationStatements } from '../src/server/agent/citations';
+import { checkCitations, citationMarkers, citationStatements, hasPrice } from '../src/server/agent/citations';
 import { createSourceRegistry } from '../src/server/agent/sourceRegistry';
 import type { TurnResult } from '../src/server/agent/runTurn';
 
@@ -85,7 +85,7 @@ export function citationIntegrity(r: TurnResult): string[] {
   return [
     ...(checked.some(c => c.state === 'invalid') ? ['invalid citation'] : []),
     ...(checked.some(c => c.state === 'unverified') ? ['unverified citation'] : []),
-    ...(statements.some((line, index) => /[$€£₹]\s*\d|\d\s*(?:USD|EUR|GBP|INR)\b/i.test(line) && !citationMarkers(line).length && !supportedDifference(statements, index, registry.entries))
+    ...(statements.some((line, index) => hasPrice(line) && !citationMarkers(line).length && !supportedDifference(statements, index, registry.entries))
       ? ['uncited numerical source claim'] : []),
   ];
 }
@@ -113,9 +113,23 @@ export function originalErrorNotLaterChange(text: string): boolean {
     || /\bno (?:established change|documented (?:plan |policy |vendor |product |pricing )?change)\b|\bno (?:plan |policy |vendor |product |pricing )?change (?:is|was) (?:documented|established)\b/i.test(normalized);
 }
 
+const period = (word: string) => /^month/i.test(word) ? 'month' : /^quarter/i.test(word) ? 'quarter' : 'year';
+function billing(text: string, kind: 'cadence' | 'commitment') {
+  const pattern = kind === 'cadence'
+    ? /\b(?:billed|billing(?: is)?|paid|payable|charged|invoiced)\s+(monthly|annually|yearly|quarterly|annual)\b|\b(monthly|annual|yearly|quarterly)\s+billing\b/gi
+    : /\b(monthly|annual|yearly|quarterly)\s+(?:commitment|contract|term)\b/gi;
+  const values = [...new Set([...text.matchAll(pattern)].map(([, after, before]) => period(after ?? before)))];
+  return values.length > 1 ? null : values.at(0) ?? '';
+}
+function rateUnits(text: string) {
+  const units = [...text.matchAll(/(?:\bper\s+|\/)(month|year|quarter|seat|user|project)\b|\b(monthly|yearly|quarterly)\b(?!\s+(?:billing|commitment|contract|term)\b)/gi)]
+    .filter(match => !/\b(?:billed|billing(?: is)?|paid|payable|charged|invoiced)\s+$/i.test(text.slice(0, match.index)))
+    .map(([, unit, rate]) => unit?.toLowerCase() ?? period(rate));
+  return [...new Set(units)].sort().join('/');
+}
 function supportedDifference(statements: string[], index: number, registry: ReturnType<typeof createSourceRegistry>['entries']) {
   // Evaluation-only arithmetic: do not treat a labelled derived difference as a vendor quote.
-  const money = (text: string) => [...text.matchAll(/([$€£₹])\s*(\d+(?:\.\d+)?)/g)];
+  const money = (text: string) => [...text.matchAll(/([+−-])?\s*([$€£₹])\s*([+−-])?\s*(\d+(?:,\d{3})*(?:\.\d+)?)/g)];
   const line = statements[index];
   if (!/\b(?:difference|more|less)\b/i.test(line) || money(line).length !== 1) return false;
   const operands = statements.slice(0, index).filter(s => money(s).length === 1 && citationMarkers(s).length === 1).slice(-2);
@@ -127,15 +141,22 @@ function supportedDifference(statements: string[], index: number, registry: Retu
   if (subjects[0] !== subjects[1] && !named.some(Boolean)) return false;
   if (operands.some(s => checkCitations(s, registry).some(c => c.state !== 'verified'))) return false;
   const values = [...operands, line].map(s => money(s)[0]);
-  const unit = (text: string) => text.match(/(?:per\s+|\/)(month|year|seat|user|project)\b|\b(month)ly\b|\b(year)ly\b/i)?.slice(1).find(Boolean)?.toLowerCase();
-  const units = observations.map(s => unit(s!.text));
-  if (operands.some((s, i) => unit(s) && unit(s) !== units[i])) return false;
-  if (!units[0] || units[0] !== units[1] || (unit(line) && unit(line) !== units[0]) || !values.every(v => v[1] === values[0][1])) return false;
+  const excerpts = observations.map(source => source!.text);
+  const units = excerpts.map(rateUnits);
+  const statedUnits = [...operands, line].map(rateUnits);
+  if (!units[0] || units[0] !== units[1] || statedUnits.some(unit => unit && unit !== units[0])) return false;
+  for (const kind of ['cadence', 'commitment'] as const) {
+    const [a, b] = excerpts.map(excerpt => billing(excerpt, kind));
+    const stated = [...operands, line].map(text => billing(text, kind));
+    if (a === null || a !== b || stated.some(value => value !== '' && value !== a)) return false;
+  }
+  if (!values.every(v => v[2] === values[0][2] && !v[1] && !v[3])) return false;
+  const [left, right, difference] = values.map(value => Number(value[4].replaceAll(',', '')));
   if (/\b(?:more|less)\b/i.test(line)) {
     if (named.filter(Boolean).length !== 1) return false;
     const target = named[0] ? 0 : 1;
-    const delta = Number(values[target][2]) - Number(values[1 - target][2]);
+    const delta = target === 0 ? left - right : right - left;
     if (/\bmore\b/i.test(line) ? delta <= 0 : delta >= 0) return false;
   }
-  return Math.abs(Math.abs(Number(values[1][2]) - Number(values[0][2])) - Number(values[2][2])) < 1e-9;
+  return Math.abs(Math.abs(right - left) - difference) < 1e-9;
 }
