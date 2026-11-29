@@ -14,6 +14,8 @@
 .thread-column { flex: none; width: min(calc(100% - 2 * var(--gutter-page)), var(--measure)); margin-inline: auto; }
 .thread-column.is-empty { flex: 1 0 auto; display: flex; flex-direction: column; }
 .thread-column.is-empty > .empty { margin-block: auto; } /* safe centring: never pushes content above the scroll origin */
+.history-older { margin-block: var(--space-3) var(--space-5); }
+.history-latest { margin-inline-start: auto; flex-shrink: 0; }
 
 /* Turns */
 .message { margin-bottom: var(--space-9); overflow-wrap: anywhere; }

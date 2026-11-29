@@ -1,7 +1,8 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
-import { ApiError, cancelTurn, getConversation, sendTurn } from '../api';
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import { ApiError, cancelTurn, getConversation, sendTurn, type HistoryPosition } from '../api';
 import { chatReducer, initialState } from '../state';
-import { turnRequestSchema, type MessageDTO, type TurnRequest } from '../../shared/types';
+import type { MessageDTO, TurnRequest } from '../../shared/types';
+import { clearPendingTurn, readPendingTurn, savePendingTurn } from '../pendingTurn';
 import { Message } from './Message';
 import { Composer } from './Composer';
 import { DemoTag, IconArrowRight, IconReturn, IconWarning, Mark } from './Glyphs';
@@ -22,37 +23,66 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [loading, setLoading] = useState(Boolean(conversationId));
   const [loadError, setLoadError] = useState(false);
+  const [paging, setPaging] = useState(false);
   const following = useRef(true);
   const id = useRef(conversationId);
   const request = useRef<AbortController | null>(null);
+  const historyRequest = useRef<AbortController | null>(null);
+  const requestedAnchor = useRef<RecallItem | null>(null);
+  const scrollAnchor = useRef<{ element: HTMLElement; top: number } | null>(null);
+  const thread = useRef<HTMLDivElement>(null);
   const mounted = useRef(true);
   const unacknowledged = useRef<TurnRequest | null>(null);
   const stopRequested = useRef(false); // presentation only: tells a user-initiated Stop from a failure
   const bottom = useRef<HTMLDivElement>(null);
-  async function load() {
-    setLoading(true); setLoadError(false);
+  async function load(position: HistoryPosition = {}) {
+    if (!id.current) return;
+    historyRequest.current?.abort();
+    const controller = new AbortController();
+    historyRequest.current = controller;
+    const older = position.before !== undefined;
+    if (older) setPaging(true);
+    else { setPaging(false); setLoading(true); setLoadError(false); }
+    setNavigationError(null);
     try {
-      const detail = await getConversation(conversationId!);
-      if (!mounted.current) return;
+      const page = await getConversation(id.current, position, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
+      if (historyRequest.current !== controller || controller.signal.aborted) return;
       const pending = unacknowledged.current;
-      const lastUser = detail.messages.findLast(message => message.role === 'user');
-      dispatch({ type: 'load', messages: pending && lastUser?.content !== pending.text ? [...detail.messages, pendingUser(pending.text)] : detail.messages });
-    } catch { if (mounted.current) setLoadError(true); }
-    finally { if (mounted.current) setLoading(false); }
+      const unsaved = !older && !page.hasNewer && pending && !pending.retryOfUserMessageId && !page.messages.some(message => message.clientMessageId === pending.clientMessageId);
+      if (unsaved) page.messages.push(pendingUser(pending.text, (page.messages.at(-1)?.seq ?? 0) + 1));
+      if (older) {
+        following.current = false;
+        const first = document.getElementById(`message-${state.messages[0]?.id}`);
+        if (first) scrollAnchor.current = { element: first, top: first.getBoundingClientRect().top };
+      } else following.current = !page.hasNewer;
+      dispatch({ type: 'page', page, mode: older ? 'older' : 'replace' });
+    } catch {
+      if (historyRequest.current !== controller || controller.signal.aborted) return;
+      if (older) setNavigationError('Could not load older messages. Try again.');
+      else if (!position.around) setLoadError(true);
+    } finally {
+      if (historyRequest.current === controller && !controller.signal.aborted) {
+        historyRequest.current = null;
+        setPaging(false); setLoading(false);
+      }
+    }
   }
   useEffect(() => {
     mounted.current = true;
-    try {
-      const saved = turnRequestSchema.safeParse(JSON.parse(sessionStorage.getItem('reprise.pending') ?? 'null'));
-      if (saved.success && (saved.data.conversationId ?? null) === conversationId) {
-        unacknowledged.current = saved.data;
-        dispatch({ type: 'load', messages: [pendingUser(saved.data.text)] });
-        dispatch({ type: 'error', message: 'The last request was not acknowledged. Retry to recover your saved message.' });
-      }
-    } catch { /* Storage may be unavailable; the server still retains acknowledged messages. */ }
+    const saved = readPendingTurn(conversationId);
+    if (saved) {
+      unacknowledged.current = saved;
+      dispatch({ type: 'load', messages: [pendingUser(saved.text)] });
+      dispatch({ type: 'error', message: 'The last request was not acknowledged. Retry to recover your saved message.' });
+    }
     if (conversationId) void load();
-    return () => { mounted.current = false; request.current?.abort(); if (highlightTimer.current) clearTimeout(highlightTimer.current); };
+    return () => { mounted.current = false; request.current?.abort(); historyRequest.current?.abort(); if (highlightTimer.current) clearTimeout(highlightTimer.current); };
   }, []);
+  useLayoutEffect(() => {
+    const anchor = scrollAnchor.current;
+    scrollAnchor.current = null;
+    if (anchor && thread.current) thread.current.scrollTop += anchor.element.getBoundingClientRect().top - anchor.top;
+  }, [state.messages]);
   useEffect(() => { if (following.current && !target && !highlighted && state.messages.length) bottom.current?.scrollIntoView({ block: 'end' }); }, [state.messages]); // no messages: nothing to follow, so the empty state stays at the top on short screens
   useEffect(() => {
     if (!target || loading) return;
@@ -65,31 +95,35 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
       setHighlighted(message.id);
       if (highlightTimer.current) clearTimeout(highlightTimer.current);
       highlightTimer.current = setTimeout(() => setHighlighted(null), 2000);
+    } else if (requestedAnchor.current !== target) {
+      if (request.current || paging) return;
+      requestedAnchor.current = target;
+      void load({ around: target.messageId });
+      return;
     } else {
       setNavigationError('The recalled conversation or message could not be found. It may have been deleted.');
     }
     onTargetHandled();
-  }, [target, loading, loadError, state.messages, onTargetHandled]);
-  function clearPending() {
+  }, [target, loading, loadError, paging, state.busy, state.messages, onTargetHandled]);
+  function clearPending(input: TurnRequest) {
     unacknowledged.current = null;
-    try { sessionStorage.removeItem('reprise.pending'); } catch { /* Browser storage is optional. */ }
+    clearPendingTurn(input);
   }
-  async function send(text: string, retry?: MessageDTO) {
-    if (request.current) return;
+  async function send(text: string, retry?: MessageDTO, recovering?: TurnRequest) {
+    if (request.current || historyRequest.current || state.hasNewer || unacknowledged.current && !recovering) return;
     const controller = new AbortController(); request.current = controller; stopRequested.current = false;
-    const recovering = retry && unacknowledged.current;
     const input: TurnRequest = recovering || { conversationId: id.current ?? undefined, clientMessageId: crypto.randomUUID(), text,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, retryOfUserMessageId: retry?.id };
     unacknowledged.current = input;
-    try { sessionStorage.setItem('reprise.pending', JSON.stringify(input)); } catch { /* Sending works without browser storage. */ }
+    savePendingTurn(input);
     following.current = true; setNavigationError(null);
-    dispatch({ type: 'begin', retry: Boolean(retry), user: pendingUser(text) });
+    dispatch({ type: 'begin', retry: Boolean(retry || recovering), user: pendingUser(text) });
     let rejected = false;
     try {
       await sendTurn(input, controller.signal, event => {
         if (!mounted.current || request.current !== controller) return;
         if (event.type === 'turn.started') {
-          clearPending();
+          clearPending(input);
           id.current = event.conversationId; onCreated(event.conversationId);
         }
         dispatch({ type: 'event', event });
@@ -98,7 +132,7 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
       if (mounted.current) {
         rejected = error instanceof ApiError && !error.retryable;
         if (rejected) {
-          clearPending();
+          clearPending(input);
           if (!input.retryOfUserMessageId) setDraft(current => current || input.text);
         }
         dispatch({ type: rejected ? 'rejected' : 'error', message: controller.signal.aborted ? 'Answer interrupted. Retry your saved message.' : error instanceof Error ? error.message : 'Connection lost. Retry your saved message.' });
@@ -107,7 +141,10 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
       if (mounted.current) {
         // The DB is authoritative, including completed-request replay and failed attempts.
         if (id.current && !unacknowledged.current) {
-          try { const detail = await getConversation(id.current, AbortSignal.timeout(5000)); if (mounted.current) dispatch({ type: 'load', messages: detail.messages }); }
+          try {
+            const page = await getConversation(id.current, {}, AbortSignal.timeout(5000));
+            if (mounted.current) dispatch({ type: 'page', page, mode: 'refresh' });
+          }
           catch {
             if (mounted.current) {
               if (rejected) setLoadError(true);
@@ -124,9 +161,10 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
     if (id.current && !unacknowledged.current) void cancelTurn(id.current).catch(() => controller?.abort());
     else controller?.abort();
   }
-  const lastUser = state.messages.findLast(message => message.role === 'user');
+  const visibleUser = state.messages.findLast(message => message.role === 'user');
+  const lastUser = state.retryableUser && state.retryableUser.seq > (visibleUser?.seq ?? 0) ? state.retryableUser : visibleUser;
   const reply = lastUser && state.messages.findLast(message => message.replyTo === lastUser.id);
-  const retryable = lastUser && (unacknowledged.current || !reply || reply.status !== 'complete');
+  const retryable = unacknowledged.current || lastUser && (!reply || reply.status !== 'complete');
   const active = state.messages.find(message => message.id === state.assistantId);
   const searching = active?.evidence?.searches.some(search => search.status === 'error' && !search.error);
   const status = !state.busy ? '' : !state.assistantId ? 'Sending…' : searching ? 'Researching…' : active?.content ? 'Writing answer…' : 'Thinking…';
@@ -141,17 +179,22 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
     if (day) previousDay = day;
     return first;
   });
-  const showRetry = !loading && !loadError && !state.busy && !request.current && retryable;
+  const showRetry = !loading && !loadError && !paging && !state.hasNewer && !state.busy && !request.current && retryable;
   const Title = empty || !conversationId ? 'p' : 'h1';
   return <main id="chat" className="chat" tabIndex={-1} aria-label="Conversation">
-    <div className="context-bar">
+    <div className={state.hasNewer ? 'context-bar has-history-jump' : 'context-bar'}>
       <Title className={`context-title${conversationId ? '' : ' is-placeholder'}`} title={conversationId ? title ?? undefined : undefined}>{conversationId ? title || 'Untitled conversation' : 'New conversation'}</Title>
       {conversationId && origin === 'fixture' && <DemoTag />}
+      {state.hasNewer && <button type="button" className="btn btn-secondary btn-sm history-latest" disabled={loading || paging} onClick={() => void load()}>Back to latest</button>}
     </div>
-    <div className="thread" aria-busy={loading} onScroll={event => {
+    <div className="thread" ref={thread} aria-busy={loading || paging} onScroll={event => {
       const element = event.currentTarget; following.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
     }}>
       <div className={`thread-column${empty ? ' is-empty' : ''}${navigationError || state.error || showRetry ? ' has-recovery' : ''}`}>
+        {!loading && !loadError && state.olderBefore !== null && <button type="button" className="btn btn-secondary btn-sm history-older"
+          disabled={paging || Boolean(request.current)} onClick={() => void load({ before: state.olderBefore! })}>
+          {paging ? 'Loading older messages…' : 'Load older messages'}
+        </button>}
         {loading ? <p className="loading-state" role="status"><span className="spinner" aria-hidden="true" />Loading conversation…</p> : loadError ? <div role="alert" className="notice is-error">
           <IconWarning /><p>Could not load this conversation. It may be unavailable or deleted.</p>
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => void load()}>Try loading again</button>
@@ -166,15 +209,19 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
         {(navigationError || state.error || showRetry) && <div className="recovery">
           {navigationError && <p role="alert" className="notice is-error"><IconWarning /><span>{navigationError}</span></p>}
           {state.error && <p role="alert" className={`notice ${stopped ? 'is-warning' : 'is-error'}`}><IconWarning /><span>{state.error}</span></p>}
-          {showRetry && <button type="button" className="btn btn-secondary retry" onClick={() => void send(lastUser.content, lastUser)}><IconReturn />Retry answer</button>}
+          {showRetry && <button type="button" className="btn btn-secondary retry" onClick={() => {
+            const pending = unacknowledged.current;
+            if (pending) void send(pending.text, undefined, pending);
+            else if (lastUser) void send(lastUser.content, lastUser);
+          }}><IconReturn />Retry answer</button>}
         </div>}
         <div ref={bottom} />
       </div>
     </div>
-    <Composer busy={state.busy} disabled={loading || loadError || !state.busy && Boolean(request.current || unacknowledged.current)} text={draft} onTextChange={setDraft} onSend={send} onStop={stop} />
+    <Composer busy={state.busy} disabled={loading || loadError || paging || state.hasNewer || !state.busy && Boolean(request.current || unacknowledged.current)} text={draft} onTextChange={setDraft} onSend={send} onStop={stop} />
   </main>;
 }
 
-function pendingUser(text: string): MessageDTO {
-  return { id: 'pending', role: 'user', content: text, status: 'complete', createdAt: new Date().toISOString(), localDate: '', seq: 0, replyTo: null };
+function pendingUser(text: string, seq = 0): MessageDTO {
+  return { id: 'pending', role: 'user', content: text, status: 'complete', createdAt: new Date().toISOString(), localDate: '', seq, replyTo: null };
 }

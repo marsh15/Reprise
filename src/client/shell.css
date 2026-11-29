@@ -188,6 +188,8 @@ kbd {
   }
   .topbar .wordmark { font-size: var(--text-h1); }
   .context-bar { display: none; }
+  .context-bar.has-history-jump { display: flex; }
+  .context-bar.has-history-jump > :not(.history-latest) { display: none; }
   #sidebar {
     position: fixed; inset: 0 auto 0 0; z-index: var(--z-drawer); width: var(--drawer-width);
     padding-top: var(--space-3); padding-bottom: max(var(--space-3), env(safe-area-inset-bottom));

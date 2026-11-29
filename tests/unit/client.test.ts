@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { readEvents, sendTurn } from '../../src/client/api';
 import { chatReducer, initialState } from '../../src/client/state';
-import type { TurnEvent } from '../../src/shared/types';
+import type { MessageDTO, TurnEvent } from '../../src/shared/types';
 const ids = { conversationId: '28c19009-e219-4219-a3fd-be6c58c97100', userMessageId: '28c19009-e219-4219-a3fd-be6c58c97101', assistantMessageId: '28c19009-e219-4219-a3fd-be6c58c97102', traceId: '28c19009-e219-4219-a3fd-be6c58c97103' };
 const stats = { searches: 0, sources: 0, latencyMs: 0, ttftMs: null, inputTokens: 0, outputTokens: 0 };
 function bytes(text: string, size: number) {
@@ -88,4 +88,20 @@ it('discards only the unsaved message after an explicit rejection', () => {
   const state = { ...initialState, busy: true, messages: [saved, pending] };
   expect(chatReducer(state, { type: 'rejected', message: 'Turn rejected' })).toMatchObject({ busy: false, messages: [saved], error: 'Turn rejected' });
   expect(chatReducer(state, { type: 'error', message: 'Connection lost' }).messages).toEqual([saved, pending]);
+});
+
+it('reconciles the latest page after sending while retaining the number of older messages explicitly loaded', () => {
+  const page = (start: number, count: number, olderBefore: number | null) => ({
+    olderBefore, hasNewer: false, retryableUser: null,
+    messages: Array.from({ length: count }, (_, i): MessageDTO => ({
+      id: 'message-' + (start + i), seq: start + i, role: 'user', status: 'complete',
+      content: 'Saved question', createdAt: '', localDate: '', replyTo: null,
+    })),
+  });
+  const latest = chatReducer(initialState, { type: 'page', page: page(41, 40, 41), mode: 'replace' });
+  const older = chatReducer(latest, { type: 'page', page: page(1, 40, null), mode: 'older' });
+  const refreshed = chatReducer(older, { type: 'page', page: page(43, 40, 43), mode: 'refresh' });
+  expect(refreshed.messages.map(message => message.seq)).toEqual(Array.from({ length: 80 }, (_, i) => i + 3));
+  expect(refreshed.olderBefore).toBe(3);
+  expect(chatReducer(latest, { type: 'page', page: page(43, 40, 43), mode: 'refresh' }).messages).toHaveLength(40);
 });

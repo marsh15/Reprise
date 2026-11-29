@@ -19,7 +19,7 @@ export const messageSchema = z.object({
   id: z.uuid(), role: z.enum(['user', 'assistant']), content: z.string(),
   status: z.enum(['complete', 'interrupted', 'failed']), createdAt: z.string(),
   evidence: evidenceSchema.optional(), recall: z.array(recallItemSchema).optional(), localDate: z.string(), timezone: z.string().optional(),
-  seq: z.number().int(), replyTo: z.string().nullable(),
+  seq: z.number().int(), replyTo: z.string().nullable(), clientMessageId: z.uuid().nullish(),
 });
 export type MessageDTO = z.infer<typeof messageSchema>;
 export const conversationSchema = z.object({
@@ -28,6 +28,12 @@ export const conversationSchema = z.object({
 });
 export type Conversation = z.infer<typeof conversationSchema>;
 export const conversationDetailSchema = z.object({ conversation: conversationSchema, messages: z.array(messageSchema) });
+export const conversationPageSchema = conversationDetailSchema.extend({
+  olderBefore: z.int().positive().nullable(),
+  hasNewer: z.boolean(),
+  retryableUser: messageSchema.nullable(),
+});
+export type ConversationPage = z.infer<typeof conversationPageSchema>;
 export const errorSchema = z.object({ error: z.object({ code: z.string(), message: z.string(), retryable: z.boolean() }) });
 
 // Shared, validated transport contract for the implemented milestones.

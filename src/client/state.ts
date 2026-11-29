@@ -1,11 +1,26 @@
-import type { MessageDTO, TurnEvent } from '../shared/types';
-export type ChatState = { messages: MessageDTO[]; busy: boolean; assistantId: string | null; error: string | null };
-export const initialState: ChatState = { messages: [], busy: false, assistantId: null, error: null };
-type Action = { type: 'load'; messages: MessageDTO[] } | { type: 'begin'; user: MessageDTO; retry: boolean } | { type: 'event'; event: TurnEvent } | { type: 'error' | 'rejected'; message: string } | { type: 'idle' };
+import type { ConversationPage, MessageDTO, TurnEvent } from '../shared/types';
+type Page = Omit<ConversationPage, 'conversation'>;
+export type ChatState = Page & { busy: boolean; assistantId: string | null; error: string | null; olderCount: number };
+export const initialState: ChatState = {
+  messages: [], busy: false, assistantId: null, error: null, olderBefore: null, hasNewer: false, retryableUser: null, olderCount: 0,
+};
+type Action = { type: 'load'; messages: MessageDTO[] } | { type: 'page'; page: Page; mode: 'replace' | 'older' | 'refresh' }
+  | { type: 'begin'; user: MessageDTO; retry: boolean } | { type: 'event'; event: TurnEvent } | { type: 'error' | 'rejected'; message: string } | { type: 'idle' };
 export function chatReducer(state: ChatState, action: Action): ChatState {
   switch (action.type) {
     case 'load': return { ...state, messages: action.messages, error: action.messages.some(message => message.id === state.assistantId && message.status === 'complete') ? null : state.error };
-    case 'begin': return { ...state, busy: true, assistantId: null, error: null, messages: action.retry ? state.messages : [...state.messages, action.user] };
+    case 'page': {
+      const { messages, olderBefore, hasNewer, retryableUser } = action.page;
+      if (action.mode === 'older') return { ...state, messages: [...messages, ...state.messages], olderBefore, olderCount: state.olderCount + messages.length };
+      const overlap = action.mode === 'refresh' ? state.messages.findIndex(message => message.id === messages[0]?.id) : -1;
+      const prefix = overlap > 0 ? state.messages.slice(Math.max(0, overlap - state.olderCount), overlap) : [];
+      const loaded = chatReducer(state, { type: 'load', messages: [...prefix, ...messages] });
+      const cursor = !prefix.length ? olderBefore : prefix[0] === state.messages[0] ? state.olderBefore : prefix[0].seq;
+      return { ...loaded, olderBefore: cursor, hasNewer, retryableUser, olderCount: prefix.length };
+    }
+    case 'begin': return { ...state, busy: true, assistantId: null, error: null, messages: action.retry ? state.messages : [
+      ...state.messages, { ...action.user, seq: (state.messages.at(-1)?.seq ?? 0) + 1 },
+    ] };
     case 'idle': return { ...state, busy: false };
     case 'rejected': return { ...state, busy: false, error: action.message, messages: state.messages.filter(message => message.id !== 'pending') };
     case 'error': return { ...state, busy: false, error: action.message, messages: state.messages.map(message => message.id === state.assistantId ? { ...message, status: 'interrupted' } : message) };
@@ -16,7 +31,7 @@ export function chatReducer(state: ChatState, action: Action): ChatState {
         case 'turn.started': {
           if (state.assistantId) return state;
           const messages = state.messages.map(m => m.id === 'pending' ? { ...m, id: event.userMessageId } : m);
-          if (!messages.some(m => m.id === event.assistantMessageId)) messages.push({ id: event.assistantMessageId, role: 'assistant', content: '', status: 'complete', createdAt: new Date().toISOString(), localDate: '', seq: messages.length + 1, replyTo: event.userMessageId });
+          if (!messages.some(m => m.id === event.assistantMessageId)) messages.push({ id: event.assistantMessageId, role: 'assistant', content: '', status: 'complete', createdAt: new Date().toISOString(), localDate: '', seq: (messages.at(-1)?.seq ?? 0) + 1, replyTo: event.userMessageId });
           return { ...state, messages, assistantId: event.assistantMessageId };
         }
         case 'recall': return { ...state, messages: state.messages.map(message => message.id === state.assistantId ? { ...message, recall: event.items } : message) };

@@ -3,8 +3,10 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { openDatabase } from '../../src/server/db/db';
 import { createRepo } from '../../src/server/db/repo';
+import { migrations } from '../../src/server/db/schema';
 
 let store: ReturnType<typeof openDatabase>;
 let repo: ReturnType<typeof createRepo>;
@@ -15,7 +17,7 @@ function user() { return repo.startConversation({ clientMessageId: randomUUID(),
 const stats = { searches: 0, sources: 0, latencyMs: 30, ttftMs: 10, inputTokens: 5, outputTokens: 2 };
 
 it('migrates once, enables foreign keys, and assigns ordered messages and local dates', () => {
-  expect(store.db.prepare('PRAGMA user_version').get()!.user_version).toBe(1);
+  expect(store.db.prepare('PRAGMA user_version').get()!.user_version).toBe(2);
   expect(store.db.prepare('PRAGMA foreign_keys').get()!.foreign_keys).toBe(1);
   const first = user();
   expect(first.localDate).toBe('2026-11-12');
@@ -23,6 +25,28 @@ it('migrates once, enables foreign keys, and assigns ordered messages and local 
   repo.insertUserMessage({ conversationId: first.conversationId, clientMessageId: randomUUID(), text: 'Next', timezone: 'UTC', now });
   expect(repo.getConversationMessages(first.conversationId).map(m => m.seq)).toEqual([1, 2, 3]);
   expect(repo.getConversationMessages(first.conversationId, 2).map(m => m.seq)).toEqual([2, 3]);
+});
+it('opens a version-one database with its saved messages and evidence intact', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'reprise-migration-'));
+  const path = join(dir, 'history.db');
+  const legacy = new DatabaseSync(path);
+  try {
+    legacy.exec(migrations[0] + 'PRAGMA user_version=1;');
+    const previous = createRepo({ db: legacy, transaction: fn => fn(), close: () => legacy.close() });
+    const fixture = previous.seedFixtures([{ title: 'Saved fixture', user: 'Old question', assistant: 'Old answer [1].',
+      now, timezone: 'UTC', sources: [{ url: 'https://example.test/', title: 'Old source', excerpt: 'Old excerpt' }] }])[0];
+    legacy.close();
+    const upgraded = openDatabase(path);
+    try {
+      expect(createRepo(upgraded).getConversationPage(fixture.id, {})?.messages).toMatchObject([
+        { content: 'Old question' },
+        { content: 'Old answer [1].', evidence: { sources: [{ n: 1, excerpt: 'Old excerpt' }], citations: [{ marker: 1 }] } },
+      ]);
+    } finally { upgraded.close(); }
+  } finally {
+    if (legacy.isOpen) legacy.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 it('returns an existing user row on duplicate client id without a sequence gap', () => {
   const first = user();

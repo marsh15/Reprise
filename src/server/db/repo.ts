@@ -8,6 +8,9 @@ import type { RecallItem, RecallPacket } from '../../shared/memory';
 type UserInput = { conversationId: string; clientMessageId: string; text: string; timezone: string; now: Date };
 export type StoredMessage = MessageDTO & { conversationId: string; clientMessageId: string | null; timezone: string; meta: string | null };
 type MessageRow = { id: string; conversation_id: string; seq: number; role: MessageDTO['role']; content: string; status: MessageDTO['status']; created_at: string; local_date: string; tz: string; reply_to: string | null; client_message_id: string | null; meta: string | null };
+type SourceRef = Pick<SourceRecord, 'sourceId' | 'n'>;
+type MessageMeta = { recall?: RecallItem[]; sourceRefs?: SourceRef[] };
+const pageSize = 40;
 
 export function createRepo(store: Store) {
   // Statements belong to a connection; tests and multiple stores never share them.
@@ -17,14 +20,21 @@ export function createRepo(store: Store) {
     if (!statement) { statement = store.db.prepare(query); statements.set(query, statement); }
     return statement;
   }
-  function toMessage(row: MessageRow): StoredMessage {
-    return { id: row.id, conversationId: row.conversation_id, seq: row.seq, role: row.role,
+  function readMessages(rows: MessageRow[]): StoredMessage[] {
+    const entries = rows.map(row => ({ row, meta: (row.meta ? JSON.parse(row.meta) : null) as MessageMeta | null }));
+    const assistants = entries.filter(({ row }) => row.role === 'assistant');
+    const evidence = readEvidence(assistants.map(({ row, meta }) => ({ id: row.id, refs: meta?.sourceRefs ?? [] })));
+    return entries.map(({ row, meta }) => ({
+      id: row.id, conversationId: row.conversation_id, seq: row.seq, role: row.role,
       content: row.content, status: row.status, createdAt: row.created_at, localDate: row.local_date,
-      timezone: row.tz, replyTo: row.reply_to, clientMessageId: row.client_message_id, meta: row.meta, ...(row.meta ? { recall: JSON.parse(row.meta).recall } : {}), ...(row.role === 'assistant' ? { evidence: getEvidence(row.id, row.meta) } : {}) };
+      timezone: row.tz, replyTo: row.reply_to, clientMessageId: row.client_message_id, meta: row.meta,
+      ...(meta?.recall ? { recall: meta.recall } : {}),
+      ...(row.role === 'assistant' ? { evidence: evidence.get(row.id)! } : {}),
+    }));
   }
   function message(query: string, ...params: SQLInputValue[]): StoredMessage | undefined {
     const row = sql(query).get(...params) as MessageRow | undefined;
-    return row && toMessage(row);
+    return row && readMessages([row])[0];
   }
   const conversationSelect = `SELECT id, title, origin, created_at AS createdAt, updated_at AS updatedAt,
     COALESCE((SELECT substr(content,1,100) FROM messages WHERE conversation_id=conversations.id ORDER BY seq DESC LIMIT 1),'') AS preview FROM conversations`;
@@ -49,22 +59,58 @@ export function createRepo(store: Store) {
   function getMessage(id: string) { return message('SELECT * FROM messages WHERE id=?', id); }
   function findClientMessage(id: string) { return message('SELECT * FROM messages WHERE client_message_id=?', id); }
   function getReply(id: string) { return message('SELECT * FROM messages WHERE reply_to=? ORDER BY seq DESC LIMIT 1', id); }
+  function getReplyStatus(id: string) {
+    return sql('SELECT status FROM messages WHERE reply_to=? ORDER BY seq DESC LIMIT 1').get(id)?.status as MessageDTO['status'] | undefined;
+  }
+  function getLatestUser(id: string) {
+    return message("SELECT * FROM messages WHERE conversation_id=? AND role='user' ORDER BY seq DESC LIMIT 1", id);
+  }
   function getConversationMessages(id: string, limit?: number, excludeRepliesTo?: string): StoredMessage[] {
     const rows = sql('SELECT * FROM messages WHERE conversation_id=? AND (reply_to IS NULL OR reply_to<>?) ORDER BY seq DESC LIMIT ?').all(id, excludeRepliesTo ?? '', limit ?? -1) as MessageRow[];
-    return rows.reverse().map(toMessage);
+    return readMessages(rows.reverse());
   }
-  function getEvidence(id: string, meta: string | null): Evidence {
-    const refs = (meta ? JSON.parse(meta).sourceRefs : undefined) as { sourceId: string; n: number }[] | undefined;
-    const searches = sql(`SELECT id,round,query,freshness,started_at AS startedAt,duration_ms AS durationMs,status,error
-      FROM searches WHERE message_id=? ORDER BY round,started_at,id`).all(id) as SearchRecord[];
-    const citations = sql('SELECT marker,source_id AS sourceId,state,detail FROM citations WHERE message_id=? ORDER BY marker').all(id) as CitationRecord[];
-    const sources: SourceRecord[] = [];
-    for (const ref of refs ?? []) {
-      const source = sql(`SELECT id AS sourceId,search_id AS searchId,rank,url,title,excerpt,published_at AS publishedAt,
-        retrieved_at AS retrievedAt,fixture FROM sources WHERE id=?`).get(ref.sourceId) as Omit<SourceRecord, 'n'> | undefined;
-      if (source) sources.push({ ...source, n: ref.n, fixture: Boolean(source.fixture) });
+  function getConversationPage(id: string, { before, around }: { before?: number; around?: string }) {
+    if (around) {
+      const anchor = sql('SELECT seq FROM messages WHERE conversation_id=? AND id=?').get(id, around);
+      if (!anchor) return null;
+      before = Number(anchor.seq) + pageSize / 2 + 1;
     }
-    return { searches: searches.map(search => ({ ...search, error: search.error ?? undefined })), sources, citations };
+    const rows = (before === undefined
+      ? sql('SELECT * FROM messages WHERE conversation_id=? ORDER BY seq DESC LIMIT ?').all(id, pageSize + 1)
+      : sql('SELECT * FROM messages WHERE conversation_id=? AND seq<? ORDER BY seq DESC LIMIT ?').all(id, before, pageSize + 1)) as MessageRow[];
+    const hasNewer = before !== undefined && Boolean(sql('SELECT 1 FROM messages WHERE conversation_id=? AND seq>=? LIMIT 1').get(id, before));
+    const latest = hasNewer ? undefined : getLatestUser(id);
+    const messages = readMessages(rows.slice(0, pageSize).reverse());
+    return {
+      messages, hasNewer,
+      olderBefore: rows.length > pageSize ? messages[0].seq : null,
+      retryableUser: latest && getReplyStatus(latest.id) !== 'complete' ? latest : null,
+    };
+  }
+  function readEvidence(assistants: { id: string; refs: SourceRef[] }[]) {
+    const evidence = new Map<string, Evidence>(assistants.map(({ id }) => [id, { searches: [], sources: [], citations: [] }]));
+    if (!assistants.length) return evidence;
+    const ids = JSON.stringify(assistants.map(({ id }) => id));
+    const searches = sql(`SELECT message_id AS messageId,id,round,query,freshness,started_at AS startedAt,duration_ms AS durationMs,status,error
+      FROM searches WHERE message_id IN (SELECT value FROM json_each(?)) ORDER BY message_id,round,started_at,id`).all(ids) as (SearchRecord & { messageId: string })[];
+    for (const { messageId, ...search } of searches) evidence.get(messageId)!.searches.push({ ...search, error: search.error ?? undefined });
+    const citations = sql(`SELECT message_id AS messageId,marker,source_id AS sourceId,state,detail FROM citations
+      WHERE message_id IN (SELECT value FROM json_each(?)) ORDER BY message_id,marker`).all(ids) as (CitationRecord & { messageId: string })[];
+    for (const { messageId, ...citation } of citations) evidence.get(messageId)!.citations.push(citation);
+    const sourceIds = [...new Set(assistants.flatMap(({ refs }) => refs.map(ref => ref.sourceId)))];
+    if (sourceIds.length) {
+      const sources = sql(`SELECT id AS sourceId,search_id AS searchId,rank,url,title,excerpt,published_at AS publishedAt,
+        retrieved_at AS retrievedAt,fixture FROM sources WHERE id IN (SELECT value FROM json_each(?))`)
+        .all(JSON.stringify(sourceIds)) as (Omit<SourceRecord, 'n' | 'fixture'> & { fixture: number })[];
+      const byId = new Map(sources.map(source => [source.sourceId, source]));
+      for (const { id, refs } of assistants) {
+        for (const { sourceId, n } of refs) {
+          const source = byId.get(sourceId);
+          if (source) evidence.get(id)!.sources.push({ ...source, n, fixture: Boolean(source.fixture) });
+        }
+      }
+    }
+    return evidence;
   }
   function saveEvidence(id: string, evidence: Evidence) {
     const ownSearches = new Set(evidence.searches.map(search => search.id));
@@ -157,7 +203,7 @@ export function createRepo(store: Store) {
     }),
     listConversations: () => sql(`${conversationSelect} ORDER BY updated_at DESC, id`).all() as Conversation[],
     deleteConversation: (id: string) => store.transaction(() => sql('DELETE FROM conversations WHERE id=?').run(id).changes > 0),
-    getMessage, findClientMessage, getReply, getConversationMessages, carriedSources,
+    getMessage, findClientMessage, getReply, getReplyStatus, getLatestUser, getConversationMessages, getConversationPage, carriedSources,
     turn, findTurnsByLocalDates, turnKeysByLocalDates, ftsTurns, getSourcesForMessages, conversationIndex, seedFixtures,
     ftsTurnIdsOnDates: (query: string, ranges: { from: string; to: string }[], excludeIds: string[] = []) => ftsTurnIds(query, { ranges, excludeIds, limit: -1 }),
     historyStart: () => (sql("SELECT MIN(local_date) AS date FROM messages").get() as {date: string | null}).date,

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import type { RecallItem } from '../shared/memory';
 import type { Conversation } from '../shared/types';
@@ -10,6 +10,7 @@ import { Thread } from './components/Thread';
 export function App() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selected, setSelected] = useState<string | null>(() => { try { return localStorage.getItem('reprise.conversation'); } catch { return null; } });
+  const selection = useRef(selected);
   const [threadKey, setThreadKey] = useState(0);
   const [target, setTarget] = useState<RecallItem | null>(null);
   const [error, setError] = useState('');
@@ -25,23 +26,30 @@ export function App() {
       if (health.clockOverridden) setClock(health.now);
     }).catch(() => {});
   }, []);
-  function select(id: string | null) {
-    setTarget(null); setSelected(id); setThreadKey(key => key + 1); setError('');
+  function rememberSelection(id: string | null) {
+    selection.current = id;
+    setSelected(id);
     remember(id);
+  }
+  function select(id: string | null) {
+    setTarget(null); rememberSelection(id); setThreadKey(key => key + 1); setError('');
   }
   function navigateRecall(item: RecallItem) {
     if (item.conversationId !== selected) {
-      setSelected(item.conversationId); setThreadKey(key => key + 1);
-      remember(item.conversationId);
+      rememberSelection(item.conversationId); setThreadKey(key => key + 1);
     }
     setError(''); setTarget(item);
   }
-  function created(id: string) { setSelected(id); remember(id); void refresh(); }
+  function created(id: string) { rememberSelection(id); void refresh(); }
   async function remove(id: string) {
     // The confirmation lives in the sidebar's options menu; this is only reached once confirmed.
     try {
-      await deleteConversation(id); if (selected === id) select(null); await refresh();
-      document.querySelector<HTMLButtonElement>('.new-chat')?.focus();
+      await deleteConversation(id);
+      if (selection.current === id) {
+        select(null);
+        document.querySelector<HTMLButtonElement>('.new-chat')?.focus();
+      }
+      await refresh();
     }
     catch { setError('Could not delete the conversation. Try again from its options menu.'); }
   }

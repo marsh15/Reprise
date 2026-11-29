@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { conversationSchema, conversationDetailSchema, errorSchema, turnEventSchema } from '../shared/types';
+import { conversationSchema, conversationPageSchema, errorSchema, turnEventSchema } from '../shared/types';
 import type { TurnEvent, TurnRequest } from '../shared/types';
 
 export class ApiError extends Error {
@@ -13,7 +13,14 @@ async function checked(response: Response) {
   throw new Error(`Request failed (${response.status}). Please try again.`);
 }
 export const listConversations = async () => z.object({ conversations: z.array(conversationSchema) }).parse(await (await checked(await fetch('/api/conversations'))).json()).conversations;
-export const getConversation = async (id: string, signal = AbortSignal.timeout(10_000)) => conversationDetailSchema.parse(await (await checked(await fetch(`/api/conversations/${id}`, { signal }))).json());
+export type HistoryPosition = { before?: number; around?: string };
+export async function getConversation(id: string, position: HistoryPosition = {}, signal = AbortSignal.timeout(10_000)) {
+  const query = new URLSearchParams();
+  if (position.before !== undefined) query.set('before', String(position.before));
+  if (position.around) query.set('around', position.around);
+  const url = `/api/conversations/${id}${query.size ? '?' + query : ''}`;
+  return conversationPageSchema.parse(await (await checked(await fetch(url, { signal }))).json());
+}
 export const deleteConversation = async (id: string) => { await checked(await fetch(`/api/conversations/${id}`, { method: 'DELETE' })); };
 export const cancelTurn = async (id: string) => {
   const response = await fetch(`/api/conversations/${id}/cancel`, { method: 'POST' });

@@ -76,4 +76,7 @@ CREATE TABLE citations (
   detail      TEXT,                            -- e.g. 'missing: $90, 12 Nov'
   PRIMARY KEY (message_id, marker)
 );
+`, String.raw`
+CREATE INDEX idx_messages_latest_user ON messages(conversation_id, seq) WHERE role='user';
+CREATE INDEX idx_messages_reply_seq ON messages(reply_to, seq);
 `];

@@ -7,6 +7,11 @@ import { TurnError, type TurnService } from './turns/service';
 import type { Config } from './config';
 import type { Clock } from './clock';
 
+const historyQuery = z.object({
+  before: z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.int().positive()).optional(),
+  around: z.uuid().optional(),
+}).refine(query => query.before === undefined || query.around === undefined);
+
 export function createApp(config: Config, clock: Clock, services?: { repo: Repo; turns: TurnService }) {
   const app = new Hono();
 
@@ -26,7 +31,11 @@ export function createApp(config: Config, clock: Clock, services?: { repo: Repo;
       const id = c.req.param('id');
       const conversation = validId(id) ? repo.getConversation(id) : undefined;
       if (!conversation) return c.json({ error: { code: 'not_found', message: 'Conversation not found.', retryable: false } }, 404);
-      return c.json({ conversation, messages: repo.getConversationMessages(id) });
+      const query = historyQuery.safeParse(c.req.query());
+      if (!query.success) return c.json({ error: { code: 'invalid_request', message: 'Supply one valid history cursor.', retryable: false } }, 400);
+      const page = repo.getConversationPage(id, query.data);
+      if (!page) return c.json({ error: { code: 'not_found', message: 'Message not found in this conversation.', retryable: false } }, 404);
+      return c.json({ conversation, ...page });
     });
     app.delete('/api/conversations/:id', async c => {
       const id = c.req.param('id');

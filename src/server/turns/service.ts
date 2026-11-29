@@ -43,8 +43,8 @@ export function createTurnService(repo: Repo, runTurn: RunTurn, clock: Clock, mo
       if (!original || original.role !== 'user' || original.conversationId !== conversationId || original.content !== input.text || existing && existing.id !== original.id) {
         throw new TurnError('invalid_retry', 'Retry must refer to the saved user message in this conversation.', 409);
       }
-      const latestUser = repo.getConversationMessages(conversationId!).filter(m => m.role === 'user').at(-1);
-      if (latestUser?.id !== original.id || repo.getReply(original.id)?.status === 'complete') {
+      const latestUser = repo.getLatestUser(conversationId!);
+      if (latestUser?.id !== original.id || repo.getReplyStatus(original.id) === 'complete') {
         throw new TurnError('invalid_retry', 'Only the latest unanswered or incomplete user message can be retried.', 409);
       }
       user = original;

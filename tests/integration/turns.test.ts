@@ -9,6 +9,7 @@ import { parseConfig } from '../../src/server/config';
 import { createApp } from '../../src/server/app';
 import { fakeLlm } from '../helpers/fakeLlm';
 import { readEvents } from '../../src/client/api';
+import { conversationPageSchema } from '../../src/shared/types';
 import type { TurnEvent, TurnRequest } from '../../src/shared/types';
 
 const clock = createClock('2026-11-11T20:00:00Z');
@@ -38,6 +39,39 @@ it('serves CRUD and SSE, with final event emitted only after persistence', async
   expect((await app.request('/api/conversations')).status).toBe(200);
   expect((await app.request(`/api/conversations/${conversation.id}`, { method: 'DELETE' })).status).toBe(204);
   expect((await app.request(`/api/conversations/${conversation.id}`)).status).toBe(404);
+});
+it('returns bounded, disjoint history pages and can jump directly to a recalled message', async () => {
+  const first = repo.startConversation({ ...input(), now: clock.now() });
+  const path = `/api/conversations/${first.conversationId}`;
+  for (let i = 2; i <= 85; i++) repo.insertUserMessage({ ...input(), text: `Question ${i}`, conversationId: first.conversationId, now: clock.now() });
+  const get = async (query = '') => conversationPageSchema.parse(await (await app.request(path + query)).json());
+  const latest = await get();
+  expect(latest.messages.map(m => m.seq)).toEqual(Array.from({ length: 40 }, (_, i) => 46 + i));
+  expect(latest).toMatchObject({ olderBefore: 46, hasNewer: false, retryableUser: { content: 'Question 85' } });
+  const older = await get(`?before=${latest.olderBefore}`);
+  expect(older.messages.map(m => m.seq)).toEqual(Array.from({ length: 40 }, (_, i) => 6 + i));
+  expect(older).toMatchObject({ olderBefore: 6, hasNewer: true, retryableUser: null });
+  expect((await get('?before=6')).messages.map(m => m.seq)).toEqual([1, 2, 3, 4, 5]);
+  const recalled = await get(`?around=${first.id}`);
+  expect(recalled.messages.map(m => m.seq)).toEqual(Array.from({ length: 21 }, (_, i) => i + 1));
+  expect(recalled).toMatchObject({ olderBefore: null, hasNewer: true });
+  expect((await app.request(`${path}?around=${randomUUID()}`)).status).toBe(404);
+  expect((await app.request(`${path}?before=46&around=${first.id}`)).status).toBe(400);
+  expect((await app.request(path + '?before=9007199254740992')).status).toBe(400);
+});
+
+it('can retry the latest question when previous attempts fill the entire latest page', async () => {
+  const latest = repo.startConversation({ ...input(), now: clock.now() });
+  for (let i = 0; i < 41; i++) repo.insertAssistantTurn({
+    id: randomUUID(), user: latest, text: `Attempt ${i + 1}`, status: 'failed', now: clock.now(), model: 'fake',
+    stats: { searches: 0, sources: 0, latencyMs: 0, ttftMs: null, inputTokens: 0, outputTokens: 0 },
+  });
+  const response = await app.request(`/api/conversations/${latest.conversationId}`);
+  const page = conversationPageSchema.parse(await response.json());
+  expect(page.messages[0].content).toBe('Attempt 2');
+  expect(page.retryableUser?.id).toBe(latest.id);
+  const events = await collect(await post({ ...input(), conversationId: latest.conversationId, retryOfUserMessageId: latest.id }));
+  expect(events.at(-1)?.type).toBe('turn.completed');
 });
 it('replays completed duplicate ids without creating rows, conversations, or model requests', async () => {
   const request = input(); const first = await collect(await post(request));
