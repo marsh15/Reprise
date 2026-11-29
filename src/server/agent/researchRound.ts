@@ -3,7 +3,7 @@ import { searchRequestSchema, searchOutcomeSchema, type Evidence, type Search, t
 import type { Emit, TurnStats } from '../../shared/types';
 import { BUDGET } from './budget';
 import type { ToolCall } from './modelStep';
-import { dedupeByUrl, normalizeQuery, toExcerpt } from '../search/sanitize';
+import { dedupeByUrl, searchRequestKey, toExcerpt } from '../search/sanitize';
 import type { createSourceRegistry } from './sourceRegistry';
 
 export type ResearchBudget = { [K in keyof typeof BUDGET]: number };
@@ -21,7 +21,7 @@ export async function researchRound(input: {
       return { call, error: 'invalid_arguments' };
     }
     const request = parsed.data;
-    const key = normalizeQuery(request.query);
+    const key = searchRequestKey(request);
     const exhausted = index >= budget.maxQueriesPerRound || seen.size >= budget.maxQueriesPerTurn || signal.aborted;
     const error = exhausted ? 'budget_exceeded' : seen.has(key) ? 'duplicate' : undefined;
     const record: SearchRecord = { id: randomUUID(), round, ...request, startedAt: now().toISOString(), durationMs: 0,

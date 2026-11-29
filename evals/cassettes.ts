@@ -2,7 +2,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { z } from 'zod';
 import { searchOutcomeSchema, type Search, type SearchOutcome } from '../src/shared/research';
-import { normalizeQuery } from '../src/server/search/sanitize';
+import { normalizeQuery, searchRequestKey } from '../src/server/search/sanitize';
 import { createClock } from '../src/server/clock';
 export const cassetteSchema = z.object({
   version: z.literal(1), provenance: z.enum(['synthetic', 'recorded', 'mixed']), note: z.string(),
@@ -23,7 +23,7 @@ export async function cassetteSearch(path: string, options: { record?: Search; l
   }
   const misses: string[] = []; const queries: string[] = [];
   const search: Search = async (request, signal) => {
-    const key = `${normalizeQuery(request.query)}|${request.freshness}`;
+    const key = searchRequestKey(request);
     queries.push(key);
     if (!options.record && !options.live) {
       signal.throwIfAborted();

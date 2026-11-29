@@ -1,4 +1,5 @@
 import { BUDGET } from '../agent/budget';
+import type { SearchRequest } from '../../shared/research';
 
 export function toExcerpt(content: string, limit: number = BUDGET.excerptChars): string {
   const clean = content.replace(/[\x00-\x1f\x7f-\x9f]/g, ' ')
@@ -27,3 +28,4 @@ export function dedupeByUrl<T extends { url: string }>(results: T[]): T[] {
   });
 }
 export function normalizeQuery(query: string) { return query.trim().replace(/\s+/g, ' ').toLowerCase(); }
+export const searchRequestKey = ({ query, freshness }: SearchRequest) => `${normalizeQuery(query)}|${freshness}`;

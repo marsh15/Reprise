@@ -66,6 +66,15 @@ it('rejects malformed, foreign, duplicate and whitespace-equivalent calls withou
   expect(search.calls).toHaveLength(1); expect(result.status).toBe('complete');
   const payload = JSON.stringify(requests[1].messages); expect(payload).toContain('invalid_arguments'); expect(payload).toContain('duplicate');
 });
+it('searches a different freshness window for the same query and still deduplicates identical requests', async () => {
+  const search = fakeSearch({ status: 'empty', results: [] });
+  const calls = ['day', 'week', 'week'].map(freshness => ({ args: JSON.stringify({ query: 'Widget release', freshness }) }));
+  const { result } = await run([{ calls }, { text: ['No results.'] }], search.search);
+  expect(result.evidence?.searches.map(({ freshness, status, error }) => [freshness, status, error])).toEqual([
+    ['day', 'empty', undefined], ['week', 'empty', undefined], ['week', 'error', 'duplicate'],
+  ]);
+  expect(result.stats.searches).toBe(2);
+});
 it.each(['quota', 'auth', 'network', 'timeout'])('passes through search failure %s and lets the model finish honestly', async error => {
   const { result, requests } = await run([{ calls: [call('a')] }, { text: ["I couldn't verify current pricing."] }], fakeSearch({ status: error === 'timeout' ? 'timeout' : 'error', results: [], error }).search);
   expect(result.status).toBe('complete'); expect(JSON.stringify(requests[1].messages)).toContain(error); expect(result.evidence?.sources).toEqual([]);
