@@ -24,6 +24,14 @@ it('shows a known observation as unchecked when an older table citation has no s
   expect(html).toContain('No numbers or dates checked.');
   expect(html).toContain('Source 2: no matching source');
 });
+it('shows the full captured excerpt for a single historical observation', () => {
+  const excerpt = 'Recorded text. '.repeat(20) + 'Last line of the source snapshot.';
+  const html = renderToStaticMarkup(createElement(Message, { message: {
+    ...message, evidence: { ...message.evidence!, searches: [], sources: [{ ...source, excerpt }] },
+  } }));
+  expect(html).toContain('Preserved from an earlier answer');
+  expect(html).toContain('Excerpt: ' + excerpt);
+});
 it('blocks model-supplied executable URLs and never uses them for citation pills', () => {
   const html = renderToStaticMarkup(createElement(Message, { message: { ...message, content: '[bad](javascript:alert) [1]' } }));
   expect(html).not.toContain('javascript:'); expect(html).toContain('href="https://example.com/pricing"');

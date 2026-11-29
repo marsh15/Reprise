@@ -97,7 +97,7 @@ export function Citation({ marker, citation, source, observations = source ? [so
               <span className="observation-key">Published</span><span>{sourceDateLabel(observation.publishedAt, { dateStyle: 'medium' })}</span>
               <span className="observation-key">Retrieved</span><span>{sourceDateLabel(observation.retrievedAt, { dateStyle: 'medium', timeStyle: 'short' })}</span>
             </span>
-            {observations.length > 1 && <span className="observation-excerpt">Excerpt: {observation.excerpt.slice(0, 180)}{observation.excerpt.length > 180 ? '…' : ''}</span>}
+            {observation.excerpt && <span className="observation-excerpt">Excerpt: {observation.excerpt}</span>}
           </span>;
         })}</span>
         {citation?.state === 'verified' && <span className="card-check is-verified"><IconCheck />{observations.length > 1 ? 'Numbers and dates found across these observations; meaning and supporting date not checked.' : 'Numbers and dates found; meaning not checked.'}</span>}
