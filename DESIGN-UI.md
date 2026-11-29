@@ -483,3 +483,27 @@ Reviewed against §2 and the anti-slop checklist across `/tmp/reprise-ui-shots/s
      Corrected in Stage 6: `src/client/components/ResearchStatus.tsx` now formats the retrieved time with `hour: 'numeric'`, matching datelines and cards (`sourceDateLabel` unchanged).
 
 No other material issue found. With these two corrected, the design is approved for final verification.
+
+---
+
+## 12. Elevation pass (29 November 2026)
+
+A craft pass inside the approved direction: same identity, signature, copy and honesty rules; no new features or remote fonts. Captured before and after at 1440×900 and 390×844 in both themes from the seeded demo history and the offline quality fixture.
+
+| Area | Before | After | Why |
+|---|---|---|---|
+| Shell depth | Canvas and sidebar nearly one tone. | Lighter reading page (`--color-canvas` #faf9f6) against a deeper sidebar; dark sidebar #101210. | The reading surface reads as the page, the shell as the tool around it. |
+| Sidebar selection | Bordered card plus a 2px accent bar. | Raised tile with `--shadow-raised`; hover uses `--color-hover`. Forced colours still mark it with a Highlight border. | One elevation cue instead of border plus bar; coloured side bars are a category default. |
+| Demo previews | Every row began "[Demo conversation — illust…". | The fixture prefix is trimmed from the preview only; the row keeps its "Demo ·" label and "[Demo]" title. | Rows become distinguishable without hiding the disclosure. |
+| User message | Full-width grey slab in medium weight; near-black in dark. | Fits its text (`--color-user-bubble`), regular weight, 12px radius. | The question no longer outweighs the answer. |
+| Entries | Turns ran together. | A hairline and 32px of space open each new question after an answer. | Each exchange reads as one dated notebook entry. |
+| Answer label | Plain "Reprise". | The brand mark precedes it. | Ties the answer to the wordmark at no cost in words. |
+| Research line | Faint text toggle. | A bordered control showing up to three source sites (`+N` for more); open, it takes the "searched now" tint and the ledger sits in a raised panel. | Where an answer looked is visible without opening anything. |
+| Citation markers | Boxed, strong border; unverified as a yellow fill with dotted underline. | Soft numbered chip (`--color-marker`) at rest; unverified = dotted amber outline, invalid = dashed with `[?]`, unavailable = dashed grey. | Markers stop looking like code keys; every state still differs by shape and words, not colour alone. |
+| Composer | Strong border, outline focus, boxed keycaps. | Same 3:1 border plus `--shadow-composer`; focus adds a soft `--color-focus-ring`; key names as plain words; hint hidden visually on touch (still the field's description). | Calmer at rest, clearer on focus. |
+| Start screen | Loose bullet rows with hidden arrows. | One raised index list with dividers; arrows always visible and nudge on hover. | Reads as a deliberate set of starting points. |
+| Browser surfaces | Default scrollbars and caret. | Thin palette scrollbars, accent caret and `accent-color`. | The parts the app does not draw still carry the design. |
+
+New tokens (all three theme blocks): `--color-hover`, `--color-user-bubble`, `--color-marker`, `--color-scrollbar`, `--color-focus-ring`, `--shadow-raised`, `--shadow-composer`. The `theme-color` meta mirrors the new light canvas.
+
+Verification: impeccable detector clean on every changed file; typecheck; full test suite; screenshots of the empty state, a demo conversation, a research answer, an open citation card, the open ledger and the phone layouts in both themes.

@@ -24,12 +24,15 @@ export function ResearchStatus({ searches, sources, running }: { searches: Searc
   const searchIds = new Set(searches.map(search => search.id));
   const sourceCount = new Set(sources.filter(source => searchIds.has(source.searchId)).map(source => source.n)).size;
   const duration = Math.max(...searches.map((search, i) => starts[i] + search.durationMs)) - Math.min(...starts);
+  // Up to three source sites, so where an answer looked is visible without opening the ledger.
+  const hosts = [...new Set(sources.filter(source => searchIds.has(source.searchId))
+    .map(source => safeSourceUrl(source.url)?.hostname.replace(/^www\./, '')).filter(Boolean))];
   const failures = searches.filter(search => ['auth', 'quota'].includes(search.error ?? ''));
   const warning = failures.some(search => search.error === 'auth') ? 'Search unavailable (authentication)' : failures.length ? 'Search unavailable (quota)' : '';
   return <details className="research-status">
     <summary>
       <Mark kind="current" />
-      <span className="research-summary-text"><span className="tnum">{searches.length} {searches.length === 1 ? 'search' : 'searches'} · {sourceCount} {sourceCount === 1 ? 'source' : 'sources'} · {(duration / 1000).toFixed(1)} s</span>{warning && <> · <span className="research-warning"><IconWarning />{warning}</span></>}</span>
+      <span className="research-summary-text"><span className="tnum">{searches.length} {searches.length === 1 ? 'search' : 'searches'} · {sourceCount} {sourceCount === 1 ? 'source' : 'sources'} · {(duration / 1000).toFixed(1)} s</span>{hosts.length > 0 && <span className="research-hosts"> · {hosts.slice(0, 3).join(', ')}{hosts.length > 3 ? ` +${hosts.length - 3}` : ''}</span>}{warning && <> · <span className="research-warning"><IconWarning />{warning}</span></>}</span>
       <IconChevron className="chevron" />
     </summary>
     <ul className="research-queries">{searches.map(search => <li key={search.id}>

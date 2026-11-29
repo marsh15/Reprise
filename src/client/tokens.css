@@ -21,11 +21,15 @@
   color-scheme: light;
 
   /* Surfaces */
-  --color-canvas: #f7f6f2;
-  --color-sidebar: #efeee8;
+  --color-canvas: #faf9f6;
+  --color-sidebar: #f0efe9;
   --color-raised: #ffffff;
   --color-sunken: #ecebe4;
   --color-overlay: rgb(27 35 31 / 0.32);
+  --color-hover: rgb(27 35 31 / 0.05);
+  --color-user-bubble: #efede6;
+  --color-marker: #ebe9e2;
+  --color-scrollbar: #cfcdc4;
 
   /* Text */
   --color-text: #1b231f;
@@ -47,6 +51,7 @@
   --color-nav-selected: var(--color-raised);
   --color-focus: #22695a;
   --color-selection: #c6e0d6;
+  --color-focus-ring: rgb(34 105 90 / 0.16);
 
   /* Neutral solid (Stop button) */
   --color-neutral-solid: #46514b;
@@ -98,6 +103,8 @@
   --shadow-ink: 27 35 31;
   --shadow-popover: 0 8px 24px rgb(var(--shadow-ink) / 0.1), 0 1px 3px rgb(var(--shadow-ink) / 0.08);
   --shadow-drawer: 0 0 40px rgb(var(--shadow-ink) / 0.14);
+  --shadow-raised: 0 1px 2px rgb(var(--shadow-ink) / 0.07), 0 1px 1px rgb(var(--shadow-ink) / 0.03);
+  --shadow-composer: 0 1px 2px rgb(var(--shadow-ink) / 0.05), 0 8px 24px -10px rgb(var(--shadow-ink) / 0.16);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -105,10 +112,14 @@
     color-scheme: dark;
 
     --color-canvas: #161917;
-    --color-sidebar: #121412;
+    --color-sidebar: #101210;
     --color-raised: #1f2320;
     --color-sunken: #0f110f;
     --color-overlay: rgb(0 0 0 / 0.55);
+    --color-hover: rgb(230 228 221 / 0.05);
+    --color-user-bubble: #232825;
+    --color-marker: #282d29;
+    --color-scrollbar: #3a403b;
 
     --color-text: #e6e4dd;
     --color-text-secondary: #b4b9b2;
@@ -127,6 +138,7 @@
     --color-nav-selected: var(--color-raised);
     --color-focus: #7fc4b0;
     --color-selection: #264236;
+    --color-focus-ring: rgb(111 184 164 / 0.22);
 
     --color-neutral-solid: #b4b9b2;
     --color-neutral-solid-hover: #c3c8c1;
@@ -171,6 +183,8 @@
     --shadow-ink: 0 0 0;
     --shadow-popover: 0 8px 24px rgb(var(--shadow-ink) / 0.4), 0 1px 3px rgb(var(--shadow-ink) / 0.3);
     --shadow-drawer: 0 0 40px rgb(var(--shadow-ink) / 0.5);
+    --shadow-raised: 0 1px 2px rgb(var(--shadow-ink) / 0.4), 0 1px 1px rgb(var(--shadow-ink) / 0.2);
+    --shadow-composer: 0 1px 2px rgb(var(--shadow-ink) / 0.4), 0 10px 28px -10px rgb(var(--shadow-ink) / 0.7);
   }
 }
 
@@ -182,10 +196,14 @@
   color-scheme: dark;
 
   --color-canvas: #161917;
-  --color-sidebar: #121412;
+  --color-sidebar: #101210;
   --color-raised: #1f2320;
   --color-sunken: #0f110f;
   --color-overlay: rgb(0 0 0 / 0.55);
+  --color-hover: rgb(230 228 221 / 0.05);
+  --color-user-bubble: #232825;
+  --color-marker: #282d29;
+  --color-scrollbar: #3a403b;
 
   --color-text: #e6e4dd;
   --color-text-secondary: #b4b9b2;
@@ -204,6 +222,7 @@
   --color-nav-selected: var(--color-raised);
   --color-focus: #7fc4b0;
   --color-selection: #264236;
+  --color-focus-ring: rgb(111 184 164 / 0.22);
 
   --color-neutral-solid: #b4b9b2;
   --color-neutral-solid-hover: #c3c8c1;
@@ -248,6 +267,8 @@
   --shadow-ink: 0 0 0;
   --shadow-popover: 0 8px 24px rgb(var(--shadow-ink) / 0.4), 0 1px 3px rgb(var(--shadow-ink) / 0.3);
   --shadow-drawer: 0 0 40px rgb(var(--shadow-ink) / 0.5);
+  --shadow-raised: 0 1px 2px rgb(var(--shadow-ink) / 0.4), 0 1px 1px rgb(var(--shadow-ink) / 0.2);
+  --shadow-composer: 0 1px 2px rgb(var(--shadow-ink) / 0.4), 0 10px 28px -10px rgb(var(--shadow-ink) / 0.7);
 }
 
 /* Theme-independent tokens */

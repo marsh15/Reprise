@@ -4,7 +4,12 @@
  * Ownership: nothing here knows about a specific screen.
  */
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; background: var(--color-canvas); }
+html {
+  -webkit-text-size-adjust: 100%; background: var(--color-canvas);
+  /* Browser-drawn surfaces follow the palette: scrollbars, the text caret and native control accents. */
+  scrollbar-color: var(--color-scrollbar) transparent; caret-color: var(--color-accent); accent-color: var(--color-accent);
+}
+* { scrollbar-width: thin; }
 body {
   margin: 0; background: var(--color-canvas); color: var(--color-text);
   font-family: var(--font-sans); font-size: var(--text-base); line-height: var(--leading-ui);

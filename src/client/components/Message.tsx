@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Citation } from './Citation';
-import { IconStop, IconWarning } from './Glyphs';
+import { BrandMark, IconStop, IconWarning } from './Glyphs';
 import { ResearchStatus } from './ResearchStatus';
 import { RecallRow } from './RecallChip';
 import type { RecallItem } from '../../shared/memory';
@@ -20,7 +20,7 @@ export function Message({ message, running = false, onRecall, highlighted = fals
   const date = message.localDate ? sourceDateLabel(message.localDate, dateOptions) : '';
   const time = message.localDate ? sourceDateLabel(message.createdAt, { ...timeOptions, timeZone: message.timezone }) : '';
   return <article id={`message-${message.id}`} tabIndex={user ? -1 : undefined} className={`message ${message.role}${highlighted ? ' recall-highlight' : ''}`} aria-label={user ? 'Your message' : 'Reprise answer'}>
-    <div className="message-label">{user ? 'You' : 'Reprise'}{message.localDate && <time className="message-time" dateTime={message.createdAt}> · {showDate ? `${date}, ${time}` : time}</time>}</div>
+    <div className="message-label">{user ? 'You' : <><BrandMark />Reprise</>}{message.localDate && <time className="message-time" dateTime={message.createdAt}> · {showDate ? `${date}, ${time}` : time}</time>}</div>
     {message.localDate && <time className="dateline tnum" dateTime={message.createdAt}>{showDate && <span>{date}</span>}<span>{time}</span></time>}
     <div className="message-main">
       {!user && !!message.recall?.length && <RecallRow items={message.recall} onNavigate={onRecall} />}
