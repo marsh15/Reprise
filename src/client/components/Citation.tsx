@@ -12,7 +12,7 @@ const CLOSE_GRACE_MS = 120; // lets the pointer travel from the marker into the 
 const claimListeners = new Set<(claimant: string) => void>();
 const claim = (claimant: string) => claimListeners.forEach(listener => listener(claimant));
 
-export function Citation({ marker, citation, source, observations = source ? [source] : [], searchIds = [] }: { marker: number; citation?: CitationRecord; source?: SourceRecord; observations?: SourceRecord[]; searchIds?: string[] }) {
+export function Citation({ marker, citation, source, observations = source ? [source] : [], searchIds = [], linked = false, railed = false, onActive }: { marker: number; citation?: CitationRecord; source?: SourceRecord; observations?: SourceRecord[]; searchIds?: string[]; linked?: boolean; railed?: boolean; onActive?: (marker: number, open: boolean) => void }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [dismissed, setDismissed] = useState(false);
@@ -29,6 +29,12 @@ export function Citation({ marker, citation, source, observations = source ? [so
   const state = invalid ? 'is-invalid' : deleted ? 'is-unavailable' : citation?.state === 'unverified' ? 'is-unverified' : '';
   const props = { 'aria-label': `Source ${marker}${invalid ? ': no matching source' : citation?.state === 'unverified' ? ': unverified numbers or dates' : ''}`, className: `citation-marker${state ? ` ${state}` : ''}`, 'aria-describedby': cardId };
 
+  // Tells the answer which marker is open, so its wall label can lift beside the text.
+  const reported = useRef(false);
+  useEffect(() => { // report changes only, so a marker mounting closed never clears another's focus
+    if (open === reported.current) return;
+    reported.current = open; onActive?.(marker, open);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const stopTimer = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
   useEffect(() => stopTimer, []);
   useEffect(() => {
@@ -77,7 +83,7 @@ export function Citation({ marker, citation, source, observations = source ? [so
     return () => { window.removeEventListener('scroll', place, true); window.removeEventListener('resize', place); };
   }, [open]);
 
-  return <span ref={root} className={`citation${open ? ' is-open' : ''}`}
+  return <span ref={root} className={`citation${open ? ' is-open' : ''}${linked ? ' is-linked' : ''}${railed && !invalid && !deleted ? ' is-railed' : ''}`}
     onMouseEnter={() => { stopTimer(); timer.current = setTimeout(() => { claim(cardId); setDismissed(false); setHovered(true); }, hovered ? 0 : OPEN_DELAY_MS); }}
     onMouseLeave={() => { stopTimer(); timer.current = setTimeout(() => setHovered(false), CLOSE_GRACE_MS); }}
     onFocus={() => { claim(cardId); setFocused(true); setDismissed(false); }}

@@ -1,0 +1,51 @@
+import type React from 'react';
+import type { CitationRecord, SourceRecord } from '../../shared/research';
+import { safeSourceUrl, sourceDateLabel } from '../sourceLabels';
+import { DemoTag, IconCheck, IconDash, IconWarning, Mark } from './Glyphs';
+
+// Wall labels for the observations an answer cites, hung beside it. They restate only what the
+// evidence ledger holds, with the same wording as the citation card: no new claims.
+const dateOnly: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' };
+const dateTime: Intl.DateTimeFormatOptions = { ...dateOnly, hour: 'numeric', minute: '2-digit' };
+
+export function citedMarkers(content: string) {
+  return [...new Set([...content.matchAll(/\[(\d+)\]/g)].map(match => Number(match[1])))];
+}
+
+export function SourceLabels({ markers, sources, citations, searchIds, active, onActive, fresh = false }: {
+  markers: number[]; sources: SourceRecord[]; citations: CitationRecord[]; searchIds: string[];
+  active: number | null; onActive: (marker: number | null) => void; fresh?: boolean;
+}) {
+  const labels = markers.flatMap(n => {
+    const observations = sources.filter(source => source.n === n)
+      .sort((a, b) => Date.parse(a.retrievedAt) - Date.parse(b.retrievedAt));
+    return observations.length ? [{ n, observations, citation: citations.find(c => c.marker === n) }] : [];
+  });
+  if (!labels.length) return null;
+  return <aside className={`labels${active !== null ? ' has-active' : ''}${fresh ? ' is-fresh' : ''}`} aria-label="Cited sources">
+    <ol>{labels.map(({ n, observations, citation }, index) => {
+      const lead = observations.find(source => source.sourceId === citation?.sourceId) ?? observations.at(-1)!;
+      const url = safeSourceUrl(lead.url);
+      const host = url?.hostname.replace(/^www\./, '');
+      return <li key={n} className={`label${active === n ? ' is-active' : ''}`} data-marker={n} style={{ '--i': index } as React.CSSProperties}
+        onMouseEnter={() => onActive(n)} onMouseLeave={() => onActive(null)}
+        onFocus={() => onActive(n)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) onActive(null); }}>
+        <span className="label-number tnum">Obs. {n}</span>
+        <strong className="label-title">{url ? <a href={url.href} target="_blank" rel="noopener noreferrer">{lead.title || host}</a> : lead.title || 'Source'}</strong>
+        <span className="label-site">{host || 'Invalid source address'}{observations.some(o => o.fixture) && <> <DemoTag /></>}</span>
+        <span className="label-published tnum">Published {lead.publishedAt ? sourceDateLabel(lead.publishedAt, dateOnly) : 'date unknown'}</span>
+        <span className="label-observations">{observations.map(observation => {
+          const current = searchIds.includes(observation.searchId);
+          return <span className="label-observation" key={observation.sourceId}>
+            <Mark kind={current ? 'current' : 'historical'} />
+            <span>Retrieved <span className="tnum">{sourceDateLabel(observation.retrievedAt, dateTime)}</span> <span className="label-provenance">{current ? 'for this answer' : 'for an earlier answer'}</span></span>
+          </span>;
+        })}</span>
+        {lead.excerpt && <span className="label-excerpt">Excerpt: {lead.excerpt}</span>}
+        {citation?.state === 'verified' && <span className="label-check is-verified"><IconCheck />Numbers and dates found; meaning not checked.</span>}
+        {citation?.state === 'unchecked' && <span className="label-check"><IconDash />No numbers or dates checked.</span>}
+        {citation?.state === 'unverified' && <span className="label-check is-unverified"><IconWarning />Not found in the cited excerpt{citation.detail ? `: ${citation.detail.replace(/^not found in (?:cited excerpt|source):\s*/i, '')}` : '.'}</span>}
+      </li>;
+    })}</ol>
+  </aside>;
+}

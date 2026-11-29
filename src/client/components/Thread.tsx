@@ -3,6 +3,7 @@ import { ApiError, cancelTurn, getConversation, sendTurn, type HistoryPosition }
 import { chatReducer, initialState } from '../state';
 import type { MessageDTO, TurnRequest } from '../../shared/types';
 import { clearPendingTurn, readPendingTurn, savePendingTurn } from '../pendingTurn';
+import { serverNow } from '../serverClock';
 import { Message } from './Message';
 import { Composer } from './Composer';
 import { DemoTag, IconArrowRight, IconReturn, IconWarning, Mark } from './Glyphs';
@@ -205,7 +206,7 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
           <p className="legend"><span><Mark kind="current" />Searched for an answer</span><span><Mark kind="historical" />From earlier conversations</span></p>
           {historyEmpty && <p className="empty-tip">Tip: run <code>npm run seed:demo</code> to add labelled demo history.</p>}
         </section> : state.messages.map((message, index) => <Message key={message.id} message={message} showDate={showDate[index]} running={state.busy && message.id === state.assistantId} onRecall={onRecall} highlighted={message.id === highlighted} />)}
-        <p className="turn-status" role="status" aria-live="polite" aria-atomic="true">{status ? <><span className="status-dot" aria-hidden="true" />{status}</> : state.assistantId && active?.status === 'complete' ? <span className="visually-hidden">Answer complete.</span> : ''}</p>
+        <p className={`turn-status${searching ? ' is-echo' : ''}`} role="status" aria-live="polite" aria-atomic="true">{status ? <><span className="status-dot" aria-hidden="true" />{status}</> : state.assistantId && active?.status === 'complete' ? <span className="visually-hidden">Answer complete.</span> : ''}</p>
         {(navigationError || state.error || showRetry) && <div className="recovery">
           {navigationError && <p role="alert" className="notice is-error"><IconWarning /><span>{navigationError}</span></p>}
           {state.error && <p role="alert" className={`notice ${stopped ? 'is-warning' : 'is-error'}`}><IconWarning /><span>{state.error}</span></p>}
@@ -223,5 +224,7 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
 }
 
 function pendingUser(text: string, seq = 0): MessageDTO {
-  return { id: 'pending', role: 'user', content: text, status: 'complete', createdAt: new Date().toISOString(), localDate: '', seq, replyTo: null };
+  const now = serverNow();
+  const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return { id: 'pending', role: 'user', content: text, status: 'complete', createdAt: now.toISOString(), localDate, seq, replyTo: null };
 }

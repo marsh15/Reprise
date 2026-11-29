@@ -2,6 +2,8 @@
 
 Visual and interaction contract for the Reprise frontend (`src/client/**`). Product intent lives in `PRODUCT.md`; the engineering architecture lives in `DESIGN.md` and is not changed by this work.
 
+> **Current world (30 November 2026): Accession Labels — see §13.** Sections 0–12 record the annotated-notebook world it replaced and its audits; their honesty rules still bind, their visual values do not.
+
 Status: **Implemented.** §0–§7 record the direction and research (Stages 1–2). §8–§10b describe what was built (Stages 2 and 4). §11 is the final contract and the Phase 8 review (Stage 5).
 
 ---
@@ -507,3 +509,37 @@ A craft pass inside the approved direction: same identity, signature, copy and h
 New tokens (all three theme blocks): `--color-hover`, `--color-user-bubble`, `--color-marker`, `--color-scrollbar`, `--color-focus-ring`, `--shadow-raised`, `--shadow-composer`. The `theme-color` meta mirrors the new light canvas.
 
 Verification: impeccable detector clean on every changed file; typecheck; full test suite; screenshots of the empty state, a demo conversation, a research answer, an open citation card, the open ledger and the phone layouts in both themes.
+
+---
+
+## 13. Accession Labels (v2 world, 30 November 2026)
+
+A replacement visual world, chosen through impeccable's direction round (seed:6f9d8d33a67de935; the owner delegated the choice). Product truth, copy, behaviour and every honesty rule in PRODUCT.md are unchanged. The direction contract lives in `.impeccable/surfaces/src-client-app-tsx.md`.
+
+**Why it replaced the notebook.** Cream paper plus a reading serif is the default "thoughtful" look for this category; the notebook was well made but guessable. Reprise's real mechanism is provenance: what was observed, where, and when. Museums have the most refined public language for exactly that: the object label, its dates and its provenance line.
+
+### System
+
+| Layer | Rule |
+|---|---|
+| Shell | The sidebar (and the phone top bar and drawer) is a painted gallery wall: oxblood `--color-sidebar` #4b1d22 (dark #2b1013) with pale wall ink `--color-wall-text`, muted `--color-wall-muted`, selection `--color-wall-selected`. Focus on the wall uses the wall ink. |
+| Ground | Cool museum white `--color-canvas` #f3f4f2 (dark #141414), not cream. White label stock `--color-raised`. |
+| Edges | Hairline seams, no shadows on resting surfaces (`--shadow-raised`/`--shadow-composer` are `none`); shadow only on floating layers (cards, menus, drawer). Square-ish label corners (`--radius-xs` 4px); controls 6–10px. |
+| Type | One grotesk everywhere (`--font-sans` / `--font-read`: Helvetica Neue, then platform UI faces; system faces only, offline). Reading 16.5px/1.68; question titles 18px semibold; display statement 28–40px bold, -0.03em; tabular numerals for every date, count and price; mono only for observation numbers and code. |
+| Accent | Oxblood `--color-accent` #6e2129 (dark rose #e3a6ab) for interaction, focus, markers and observation numbers. |
+| Provenance | Searched for this answer = ultramarine filled dot (`--color-current-*`). From earlier = oxblood ring (`--color-historical-*`): memory belongs to the collection, so it takes the wall's colour. Demo = dashed outline. Shape and words always carry the meaning; colour is the third cue. |
+| Checks | Unchanged vocabulary: verified = check + "meaning not checked"; unverified = dotted amber outline on the marker and an amber warning line; invalid = dashed `[?]`; unavailable = dashed grey. |
+
+### Signature: the label rail
+
+Each answer hangs a label for every cited observation (`SourceLabels.tsx`): `Obs. n`, title (link), site, DEMO tag when fixture data, published date, then one line per observation on a shared baseline grid ("Retrieved <date> for this answer / for an earlier answer"), then the check line. At a conversation pane >= 1120px the labels hang in a 272px rail beside the answer (`thread.css`, `grid-template-rows: auto auto 1fr` so the rail never stretches the answer); narrower, they sit under the answer as a grid.
+
+Linked focus: hovering or focusing a marker opens its card and lifts its label (oxblood edge) while the other labels quiet to 45% opacity; hovering a label lights its markers. Marker focus is passed by React context so the Markdown component map stays stable (rebuilding it remounted every marker and dropped its open state).
+
+Motion: one authored moment. When an answer finishes streaming, its labels rise in 40ms apart; loaded history is still; reduced motion disables it.
+
+Questions are the entry's title (no bubble); a hairline and 40px open each new question after an answer.
+
+### Verified
+
+Screenshots at 1440×900 (light and dark, demo conversation, linked hover, fixture with unverified/invalid markers, streaming, ledger open, start screen), 1280×800 and 390×844 (conversation, end of thread, drawer, start screen). Typecheck, 796/796 tests, impeccable detector clean. Not done: real devices, screen readers, forced-colours re-check of the new wall (the forced-colours block in `evidence.css` still applies but was not re-captured).

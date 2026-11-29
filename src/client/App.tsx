@@ -6,6 +6,7 @@ import { deleteConversation, listConversations } from './api';
 import { IconClock, IconWarning } from './components/Glyphs';
 import { Sidebar } from './components/Sidebar';
 import { Thread } from './components/Thread';
+import { syncServerClock } from './serverClock';
 
 export function App() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -23,7 +24,7 @@ export function App() {
     void refresh();
     void fetch('/api/health').then(r => r.json()).then(data => {
       const health = z.object({ clockOverridden: z.boolean(), now: z.string() }).parse(data);
-      if (health.clockOverridden) setClock(health.now);
+      if (health.clockOverridden) { setClock(health.now); syncServerClock(health.now); }
     }).catch(() => {});
   }, []);
   function rememberSelection(id: string | null) {
