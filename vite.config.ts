@@ -7,7 +7,13 @@ const repo = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 export default defineConfig({
   root: 'src/client',
   plugins: [react()],
-  build: { outDir: '../../dist', emptyOutDir: true },
+  build: {
+    outDir: '../../dist',
+    emptyOutDir: true,
+    rolldownOptions: {
+      output: { codeSplitting: { groups: [{ name: 'react', test: /node_modules[\\/](?:react|react-dom|scheduler)[\\/]/ }] } },
+    },
+  },
   server: {
     // Serve only client code and dependencies, never history databases, eval captures or other workspace files.
     fs: {
