@@ -39,6 +39,9 @@ async function main() {
     });
     const webListener = getRequestListener(web.fetch);
     httpServer.on('request', (req, res) => {
+      res.setHeader('X-Frame-Options', 'DENY');
+      // The hash allows the inline pre-paint theme script in client/index.html.
+      res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self' 'sha256-rk4AFdjg4Ma202m3nx7TR+Cx5OSDC6yRzXxBTIdMUuI='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
       if (!admitted(req, res)) return;
       if (isApi(req.url)) void apiListener(req, res);
       else void webListener(req, res);
@@ -51,6 +54,7 @@ async function main() {
     });
     httpServer.on('request', (req, res) => {
       if (!admitted(req, res)) return;
+      res.setHeader('X-Frame-Options', 'DENY');
       if (isApi(req.url)) void apiListener(req, res);
       else vite!.middlewares(req, res);
     });

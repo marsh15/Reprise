@@ -32,7 +32,7 @@ export function Message({ message, running = false, onRecall, highlighted = fals
   const [railed, setRailed] = useState(false);
   useLayoutEffect(() => {
     const label = active === null ? null : article.current?.querySelector<HTMLElement>(`.label[data-marker="${active}"]`);
-    const rail = label?.closest<HTMLElement>('.labels');
+    const rail = label?.closest<HTMLElement>('.labels-scroll');
     // In the rail layout the rail scrolls on its own: bring the whole active label into it (never the thread).
     const view = article.current?.closest('.thread')?.getBoundingClientRect();
     if (label && rail && view && rail.scrollHeight > rail.clientHeight) {

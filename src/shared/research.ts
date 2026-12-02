@@ -23,6 +23,8 @@ export const searchRecordSchema = z.object({
   status: z.enum(['ok', 'empty', 'error', 'timeout', 'skipped_budget']), error: z.string().optional(),
 });
 export type SearchRecord = z.infer<typeof searchRecordSchema>;
+export const demoCitationDetail = 'Illustrative demo fixture; not live verification.';
+
 export const citationSchema = z.object({
   marker: z.number().int(), sourceId: z.string().nullable(),
   state: z.enum(['verified', 'unverified', 'unchecked', 'invalid']), detail: z.string().nullable(),

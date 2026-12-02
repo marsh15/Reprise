@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import { turnRequestSchema } from '../shared/types';
@@ -47,7 +48,11 @@ export function createApp(config: Config, clock: Clock, services?: { repo: Repo;
       if (!turns.cancel(c.req.param('id'))) return c.json({ error: { code: 'not_found', message: 'No answer is running.', retryable: false } }, 404);
       return c.body(null, 202);
     });
-    app.post('/api/turns', async c => {
+    app.post('/api/turns', bodyLimit({
+      // Room for 8,000 JSON-escaped characters and the other request fields.
+      maxSize: 64 * 1024,
+      onError: c => c.json({ error: { code: 'body_too_large', message: 'The request body exceeds 64 KiB.', retryable: false } }, 413),
+    }), async c => {
       let body: unknown;
       try { body = await c.req.json(); } catch { return c.json({ error: { code: 'invalid_request', message: 'Expected a JSON request body.', retryable: false } }, 400); }
       const parsed = turnRequestSchema.safeParse(body);

@@ -1,5 +1,5 @@
-import type React from 'react';
-import type { CitationRecord, SourceRecord } from '../../shared/research';
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { demoCitationDetail, type CitationRecord, type SourceRecord } from '../../shared/research';
 import { safeSourceUrl, sourceDateLabel } from '../sourceLabels';
 import { DemoTag, IconCheck, IconDash, IconWarning, Mark } from './Glyphs';
 
@@ -21,31 +21,55 @@ export function SourceLabels({ markers, sources, citations, searchIds, active, o
       .sort((a, b) => Date.parse(a.retrievedAt) - Date.parse(b.retrievedAt));
     return observations.length ? [{ n, observations, citation: citations.find(c => c.marker === n) }] : [];
   });
-  if (!labels.length) return null;
+  const scroller = useRef<HTMLDivElement>(null);
+  const [hidden, setHidden] = useState({ above: false, below: false });
+  function updateOverflow() {
+    const rail = scroller.current;
+    if (!rail) return;
+    const above = rail.scrollTop > 1;
+    const below = rail.scrollHeight - rail.clientHeight - rail.scrollTop > 1;
+    setHidden(current => current.above === above && current.below === below ? current : { above, below });
+  }
+  const hasLabels = labels.length > 0;
+  useLayoutEffect(() => {
+    const rail = scroller.current;
+    if (!rail) return;
+    const observer = new ResizeObserver(updateOverflow);
+    observer.observe(rail);
+    observer.observe(rail.firstElementChild!);
+    updateOverflow();
+    return () => observer.disconnect();
+  }, [hasLabels]);
+  if (!hasLabels) return null;
   return <aside className={`labels${active !== null ? ' has-active' : ''}${fresh ? ' is-fresh' : ''}`} aria-label="Cited sources">
-    <ol>{labels.map(({ n, observations, citation }, index) => {
-      const lead = observations.find(source => source.sourceId === citation?.sourceId) ?? observations.at(-1)!;
-      const url = safeSourceUrl(lead.url);
-      const host = url?.hostname.replace(/^www\./, '');
-      return <li key={n} className={`label${active === n ? ' is-active' : ''}`} data-marker={n} style={{ '--i': index } as React.CSSProperties}
-        onMouseEnter={() => onActive(n)} onMouseLeave={() => onActive(null)}
-        onFocus={() => onActive(n)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) onActive(null); }}>
-        <span className="label-number tnum">Obs. {n}</span>
-        <strong className="label-title">{url ? <a href={url.href} target="_blank" rel="noopener noreferrer">{lead.title || host}</a> : lead.title || 'Source'}</strong>
-        <span className="label-site">{host || 'Invalid source address'}{observations.some(o => o.fixture) && <> <DemoTag /></>}</span>
-        <span className="label-published tnum">Published {lead.publishedAt ? sourceDateLabel(lead.publishedAt, dateOnly) : 'date unknown'}</span>
-        <span className="label-observations">{observations.map(observation => {
-          const current = searchIds.includes(observation.searchId);
-          return <span className="label-observation" key={observation.sourceId}>
-            <Mark kind={current ? 'current' : 'historical'} />
-            <span>Retrieved <span className="tnum">{sourceDateLabel(observation.retrievedAt, dateTime)}</span> <span className="label-provenance">{current ? 'for this answer' : 'for an earlier answer'}</span></span>
-          </span>;
-        })}</span>
-        {lead.excerpt && <span className="label-excerpt">Excerpt: {lead.excerpt}</span>}
-        {citation?.state === 'verified' && <span className="label-check is-verified"><IconCheck />Numbers and dates found; meaning not checked.</span>}
-        {citation?.state === 'unchecked' && <span className="label-check"><IconDash />No numbers or dates checked.</span>}
-        {citation?.state === 'unverified' && <span className="label-check is-unverified"><IconWarning />Not found in the cited excerpt{citation.detail ? `: ${citation.detail.replace(/^not found in (?:cited excerpt|source):\s*/i, '')}` : '.'}</span>}
-      </li>;
-    })}</ol>
+    {(hidden.above || hidden.below) && <p className="labels-overflow">
+      {hidden.above && hidden.below ? 'More sources above and below' : hidden.above ? 'More sources above ↑' : 'More sources below ↓'}
+    </p>}
+    <div className="labels-scroll" ref={scroller} onScroll={updateOverflow} tabIndex={hidden.above || hidden.below ? 0 : undefined} role="group" aria-label="Source labels">
+      <ol>{labels.map(({ n, observations, citation }, index) => {
+        const lead = observations.find(source => source.sourceId === citation?.sourceId) ?? observations.at(-1)!;
+        const url = safeSourceUrl(lead.url);
+        const host = url?.hostname.replace(/^www\./, '');
+        return <li key={n} className={`label${active === n ? ' is-active' : ''}`} data-marker={n} style={{ '--i': index } as CSSProperties}
+          onMouseEnter={() => onActive(n)} onMouseLeave={() => onActive(null)}
+          onFocus={() => onActive(n)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) onActive(null); }}>
+          <span className="label-number tnum">Obs. {n}</span>
+          <strong className="label-title">{url ? <a href={url.href} target="_blank" rel="noopener noreferrer">{lead.title || host}</a> : lead.title || 'Source'}</strong>
+          <span className="label-site">{host || 'Invalid source address'}{observations.some(o => o.fixture) && <> <DemoTag /></>}</span>
+          <span className="label-published tnum">Published {lead.publishedAt ? sourceDateLabel(lead.publishedAt, dateOnly) : 'date unknown'}</span>
+          <span className="label-observations">{observations.map(observation => {
+            const current = searchIds.includes(observation.searchId);
+            return <span className="label-observation" key={observation.sourceId}>
+              <Mark kind={current ? 'current' : 'historical'} />
+              <span>Retrieved <span className="tnum">{sourceDateLabel(observation.retrievedAt, dateTime)}</span> <span className="label-provenance">{current ? 'for this answer' : 'for an earlier answer'}</span></span>
+            </span>;
+          })}</span>
+          {lead.excerpt && <span className="label-excerpt">Excerpt: {lead.excerpt}</span>}
+          {citation?.state === 'verified' && <span className="label-check is-verified"><IconCheck />Numbers and dates found; meaning not checked.</span>}
+          {citation?.state === 'unchecked' && !(lead.fixture && citation.detail === demoCitationDetail) && <span className="label-check"><IconDash />No numbers or dates checked.</span>}
+          {citation?.state === 'unverified' && <span className="label-check is-unverified"><IconWarning />Not found in the cited excerpt{citation.detail ? `: ${citation.detail.replace(/^not found in (?:cited excerpt|source):\s*/i, '')}` : '.'}</span>}
+        </li>;
+      })}</ol>
+    </div>
   </aside>;
 }

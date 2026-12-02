@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { SQLInputValue, StatementSync } from 'node:sqlite';
 import type { Conversation, MessageDTO, TurnStats } from '../../shared/types';
-import type { Evidence, SourceRecord, SearchRecord, CitationRecord } from '../../shared/research';
+import { demoCitationDetail, type Evidence, type SourceRecord, type SearchRecord, type CitationRecord } from '../../shared/research';
 import type { Store } from './db';
 import type { RecallItem, RecallPacket } from '../../shared/memory';
 
@@ -190,7 +190,7 @@ export function createRepo(store: Store) {
         const sources: SourceRecord[] = fixture.sources.map((source, i) => ({ ...source, sourceId: randomUUID(), searchId: searches[i].id, rank: 1, n: i+1, publishedAt: null, retrievedAt: fixture.now.toISOString(), fixture: true }));
         const assistant = insertMessage({ id: randomUUID(), conversationId: conversation.id, role: 'assistant', text: fixture.assistant, status: 'complete', timezone: fixture.timezone, now: fixture.now, replyTo: user.id,
           meta: JSON.stringify({ model: 'demo-fixture', sourceRefs: sources.map(({ sourceId, n }) => ({ sourceId, n })) }) });
-        saveEvidence(assistant.id, { searches, sources, citations: sources.map(source => ({ marker: source.n, sourceId: source.sourceId, state: 'unchecked', detail: 'Illustrative demo fixture; not live verification.' })) });
+        saveEvidence(assistant.id, { searches, sources, citations: sources.map(source => ({ marker: source.n, sourceId: source.sourceId, state: 'unchecked', detail: demoCitationDetail })) });
         return getConversation(conversation.id)!;
       });
     });

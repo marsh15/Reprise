@@ -123,6 +123,7 @@
   background: var(--color-canvas); border-bottom: var(--border-width) solid var(--color-divider);
 }
 .context-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-base); font-weight: 700; letter-spacing: -0.005em; line-height: var(--leading-ui); color: var(--color-text); }
+.context-date { flex-shrink: 0; color: var(--color-text-secondary); font-size: var(--text-xs); }
 .context-title.is-placeholder { font-weight: var(--weight-medium); color: var(--color-text-secondary); }
 
 /* Notices above the thread */
@@ -189,8 +190,8 @@ kbd { font-family: var(--font-sans); font-size: inherit; font-weight: var(--weig
   .topbar .demo-tag { color: var(--color-wall-text); border-color: var(--color-wall-muted); }
   .topbar .wordmark { font-size: var(--text-h1); }
   .context-bar { display: none; }
-  .context-bar.has-history-jump { display: flex; }
-  .context-bar.has-history-jump > :not(.history-latest) { display: none; }
+  .context-bar.has-history-jump, .context-bar.has-question-date { display: flex; }
+  .context-bar > :not(.history-latest, .context-date) { display: none; }
   #sidebar {
     position: fixed; inset: 0 auto 0 0; z-index: var(--z-drawer); width: var(--drawer-width);
     padding-top: var(--space-3); padding-bottom: max(var(--space-3), env(safe-area-inset-bottom));

@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { startFakeProvider } from '../helpers/fakeProvider';
 import { readEvents } from '../../src/client/api';
@@ -60,7 +60,20 @@ it('runs the real process, aborts on socket loss, persists across restart, and s
   async function messages(id: string) { return (await (await request(`/api/conversations/${id}`)).json()).messages as { content: string; status: string }[]; }
   try {
     await start();
-    expect(await (await request('/')).text()).toContain('<div id="root">');
+    const home = await request('/');
+    const html = await home.text();
+    expect(html).toContain('<div id="root">');
+    expect(home.headers.get('x-frame-options')).toBe('DENY');
+    if (process.env.REPRISE_TEST_PRODUCTION) {
+      const themeScript = html.match(/<script>([\s\S]*?)<\/script>/)![1];
+      const hash = createHash('sha256').update(themeScript).digest('base64');
+      const policy = home.headers.get('content-security-policy');
+      expect(policy).toContain(`'sha256-${hash}'`);
+      expect(policy).toContain("frame-ancestors 'none'");
+    }
+    const oversized = await post('x'.repeat(64 * 1024));
+    expect(oversized.status).toBe(413);
+    expect(await oversized.json()).toMatchObject({ error: { code: 'body_too_large', retryable: false } });
     await readEvents((await post('normal')).body!, () => {});
     const slow = await post('slow answer'); let conversationId = '';
     // Cancel the actual response reader after receiving one provider delta.

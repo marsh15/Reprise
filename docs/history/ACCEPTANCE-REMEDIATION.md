@@ -1,6 +1,6 @@
 # Acceptance remediation — 14 November 2026
 
-> **Historical checkpoint.** This report records the remediation phase as it stood before integration. The owner decisions that followed, one further wording change, the final validation and the merge are in [`FINAL-RELEASE.md`](FINAL-RELEASE.md). Statements below such as "uncommitted" and "not merged" describe that moment, not the final state.
+> **Historical checkpoint.** This report records the remediation phase as it stood before integration. The owner decisions that followed, one further wording change, the final validation and the merge are in [`FINAL-RELEASE.md`](../FINAL-RELEASE.md). Statements below such as "uncommitted" and "not merged" describe that moment, not the final state.
 
 **Checkpoint, not a submission.** Nothing is committed, pushed, merged or submitted. The runtime model (`gpt-6-luna`, provisional) is unchanged. No paid model call and no Tavily search was made in this phase: every result below is **deterministic or an offline reassessment of the saved captures**, and is labelled as such.
 

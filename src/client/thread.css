@@ -158,7 +158,10 @@
   .labels {
     grid-column: 4; grid-row: 1 / span 3; align-self: start; margin-top: 0;
     /* Capped to the pane and scrolled on its own, so a long rail never sets the thread's scroll extent. */
-    position: sticky; top: var(--space-4); max-height: calc(100dvh - var(--context-bar-height) - 160px); /* pane minus bar, composer and padding */ overflow-y: auto; overscroll-behavior: contain;
+    position: sticky; top: var(--space-4);
+  }
+  .labels-scroll { max-height: calc(100dvh - var(--context-bar-height) - 160px); /* pane minus bar, composer and padding */ overflow-y: auto; overscroll-behavior: contain;
     scrollbar-gutter: stable;
   }
+  .labels-overflow { margin: 0 0 var(--space-1); color: var(--color-text-secondary); }
 }

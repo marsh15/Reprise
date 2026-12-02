@@ -2,13 +2,26 @@
 
 Reprise is a local research chat that recalls past conversations and checks current web evidence. It resolves dates such as “last Tuesday” in your timezone, then uses SQLite full-text search and local dates to find the original messages. Fresh search results and earlier sources appear as separately dated observations.
 
+**Status:** Complete at v1.0. No active maintenance planned.
+
 [Quickstart](#quickstart) · [Try the demo](#try-the-demo) · [Architecture](#architecture) · [Verification](#verify) · [Privacy and limits](#privacy-and-limits)
 
 ## Reprise in action
 
-https://github.com/user-attachments/assets/cedadd92-b445-49cb-8af8-0b82bbed8408
+[![Reprise desktop walkthrough poster showing a dated question and its demo source labels](docs/assets/reprise-demo-poster.jpg)](https://github.com/marsh15/Reprise/releases/download/v1.0.0/reprise-demo.mp4)
 
-A 22-second silent walkthrough of the interface using scripted model responses and invented `[Demo]` sources. [Download the MP4](docs/assets/reprise-demo.mp4?raw=true) if the player is unavailable.
+The silent walkthrough opens a saved demo conversation, inspects its source labels and research ledger, and switches to dark mode. All examples are fictional. [Download the MP4](docs/assets/reprise-demo.mp4?raw=true)
+
+<details>
+<summary>Desktop and mobile screenshots</summary>
+
+![Reprise desktop in light mode](docs/assets/reprise-desktop-light.png)
+
+![Reprise desktop in dark mode](docs/assets/reprise-desktop-dark.png)
+
+<img src="docs/assets/reprise-mobile.png" alt="Reprise mobile conversation in light mode" width="390">
+
+</details>
 
 ## Quickstart
 
@@ -102,7 +115,7 @@ npm run eval -- --mock --only R1,R2,R3
 
 These checks run offline and use deterministic model and search fixtures. Mock results measure the harness and orchestration. CI runs the same checks on Node 24 and 26. [CI workflow](.github/workflows/verify.yml)
 
-The 28 November 2026 repository review passed type checking, all 778 tests, the production build and server smoke, and all 26 mock scenarios on Node 26.10.0.
+The 2 December 2026 release check passed type checking, all 796 tests across 48 files, the production build and server smoke, all 23 mock scenarios, and the three targeted recall scenarios on Node 26.10.0. The production dependency audit reported zero vulnerabilities.
 
 For provider checks, use the following commands with valid credentials. They consume provider credits.
 
@@ -119,10 +132,10 @@ The 28 November 2026 release verification recorded a 3/3 live smoke and a live-m
 - **Local storage.** Reprise saves history and evidence in SQLite. The browser temporarily keeps each conversation's unacknowledged request in session storage. The loopback server is single-user and unauthenticated. Request admission protects against cross-origin browser access. Other local processes can reach the server. [Security design](docs/SECURITY-HARDENING.md)
 - **Provider data.** Generation sends the current question, recent messages, recalled context and excerpts to the model endpoint. Tavily receives model-generated search queries. Assistant Markdown does not fetch remote images automatically.
 - **Research budgets.** Up to three search rounds, five requests per round, ten distinct query and freshness pairs per turn and eight seconds per search. The research phase has a 25-second deadline. The final model stream has a 60-second deadline, separate from research. A turn uses up to four model calls, including any citation correction.
-- **Evidence quality.** Citation checks look for textual tokens and explicit date roles. Citation cards show the stored excerpt and observation dates. Readers judge meaning, source quality and comparability. An observed difference between retrievals may leave the actual change date and cause unknown. Topic recall can miss paraphrases, and the provisional model can omit source qualifiers or demo disclosure. [Acceptance findings](docs/FINAL-ACCEPTANCE.md)
+- **Evidence quality.** Citation checks look for textual tokens and explicit date roles. Citation cards show the stored excerpt and observation dates. Readers judge meaning, source quality and comparability. An observed difference between retrievals may leave the actual change date and cause unknown. Topic recall can miss paraphrases, and the provisional model can omit source qualifiers or demo disclosure. [Acceptance findings](docs/history/FINAL-ACCEPTANCE.md)
 
 ## Further reading
 
 - [Technical design](DESIGN.md) and [architecture decisions](docs/adr/)
 - [Product brief](PRODUCT.md), [UI specification](DESIGN-UI.md) and [glossary](GLOSSARY.md)
-- [Correctness review](docs/CORRECTNESS-REVIEW.md), [acceptance remediation](docs/ACCEPTANCE-REMEDIATION.md) and [final release](docs/FINAL-RELEASE.md)
+- [v1.0 release summary](docs/FINAL-RELEASE.md), [development history](docs/history/) and [MIT license](LICENSE)

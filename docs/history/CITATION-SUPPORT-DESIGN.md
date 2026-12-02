@@ -13,7 +13,7 @@ The cost of this conservative boundary is that several mathematically correct an
 
 ## 2. Context and scope
 
-Read the actual matched `luna-frozen-first.json` and `sol-frozen-first.json` under ignored `evals/results/model-comparison/`, alongside [MODEL-COMPARISON.md](MODEL-COMPARISON.md), [CORRECTNESS-REVIEW.md](CORRECTNESS-REVIEW.md), [LIVE-ACCEPTANCE.md](LIVE-ACCEPTANCE.md), [DESIGN.md](../DESIGN.md), and the evaluation and citation tests. Local captures remain private and unchanged. Checked all six initial request bodies after removing only `model`, complete source arrays, input/cassette hashes and generation implementation hashes: equal in every matched pair.
+Read the actual matched `luna-frozen-first.json` and `sol-frozen-first.json` under ignored `evals/results/model-comparison/`, alongside [MODEL-COMPARISON.md](MODEL-COMPARISON.md), [CORRECTNESS-REVIEW.md](CORRECTNESS-REVIEW.md), [LIVE-ACCEPTANCE.md](LIVE-ACCEPTANCE.md), [DESIGN.md](../../DESIGN.md), and the evaluation and citation tests. Local captures remain private and unchanged. Checked all six initial request bodies after removing only `model`, complete source arrays, input/cassette hashes and generation implementation hashes: equal in every matched pair.
 
 Observed failures:
 

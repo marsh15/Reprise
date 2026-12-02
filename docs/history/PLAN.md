@@ -7,7 +7,7 @@
 > Do not change a settled decision without asking the owner.
 > Today's reference date: Wed 2026-11-11 (owner's timezone is Asia/Kolkata).
 
-**Implementation status (19 November 2026):** M0–M6 are complete and merged to `main`, with security hardening (PR #1), acceptance corrections (PR #2) and the README showcase (PR #3). Offline verification is green: 748/748 tests and 23/23 mock scenarios. Real-model evaluation ran once per scenario and did not pass every scenario; the model default `gpt-6-luna` is a practical, provisional choice and the known limits are recorded in [FINAL-ACCEPTANCE.md](FINAL-ACCEPTANCE.md) and [FINAL-RELEASE.md](FINAL-RELEASE.md). Earlier history: [LIVE-ACCEPTANCE.md](LIVE-ACCEPTANCE.md), [CORRECTNESS-REVIEW.md](CORRECTNESS-REVIEW.md), [M6-CHECKPOINT.md](M6-CHECKPOINT.md) (the dated checkpoints stay historical). The specifications and performance figures below are design policies/targets unless a checkpoint records measurements.
+**Implementation status (19 November 2026):** M0–M6 are complete and merged to `main`, with security hardening (PR #1), acceptance corrections (PR #2) and the README showcase (PR #3). Offline verification is green: 748/748 tests and 23/23 mock scenarios. Real-model evaluation ran once per scenario and did not pass every scenario; the model default `gpt-6-luna` is a practical, provisional choice and the known limits are recorded in [FINAL-ACCEPTANCE.md](FINAL-ACCEPTANCE.md) and [FINAL-RELEASE.md](../FINAL-RELEASE.md). Earlier history: [LIVE-ACCEPTANCE.md](LIVE-ACCEPTANCE.md), [CORRECTNESS-REVIEW.md](CORRECTNESS-REVIEW.md), [M6-CHECKPOINT.md](M6-CHECKPOINT.md) (the dated checkpoints stay historical). The specifications and performance figures below are design policies/targets unless a checkpoint records measurements.
 
 ---
 
@@ -1257,7 +1257,7 @@ These are our own weights for self-assessment, **not** minimi's rubric:
 
 #### M2 execution record — 11 November 2026
 
-The M2 implementation is deterministic-test verified. The controlled live bake-off is **blocked**, with no winning default selected. Full measurements and limitations are in [M2-CHECKPOINT.md](M2-CHECKPOINT.md); v0 commands and frozen fixture provenance are in [../evals/README.md](../evals/README.md).
+The M2 implementation is deterministic-test verified. The controlled live bake-off is **blocked**, with no winning default selected. Full measurements and limitations are in [M2-CHECKPOINT.md](M2-CHECKPOINT.md); v0 commands and frozen fixture provenance are in [../evals/README.md](../../evals/README.md).
 
 | Planned candidate | Actual access/compatibility result | P0 pass rate | Median TTFT / total latency | Tokens / cost per turn | Tool reliability |
 |---|---|---|---|---|---|
@@ -1271,7 +1271,7 @@ The nine synthetic/mock scenarios validate the harness only, including injection
 
 All 19 §N.2 scenarios plus J2/K2/K3/T1 are implemented: **23 mock scenarios pass (11 P0, 12 P1)**. The full offline suite passes **322 tests on Node 24.22.2 and 26.10.0**, with strict TypeScript and production builds. These are deterministic/mock results, not model acceptance. Reports now separate mock, synthetic-search replay, recorded-search replay, mixed replay and fully live execution, with request/event traces and per-scenario latency/cost fields; unknown measurements stay null.
 
-The live bake-off remains **pending**: OpenAI and Tavily keys are absent; one explicit OpenRouter/DeepSeek D1 request returned HTTP 402 before generation; the existing Terra Chat Completions tool incompatibility guard remains. Every candidate's real P0/P1 rate, inference latency, token consumption, cost and tool reliability is **untested/unknown**. No provider was silently substituted and no default model was selected or changed. See [M4-CHECKPOINT.md](M4-CHECKPOINT.md) for actual failures, verification, risks and delivery, and the [evaluation README](../evals/README.md) for runnable capture/replay/comparison commands. M4 live acceptance is not satisfied. M5 and M6 subsequently completed their independent offline work; see their checkpoints.
+The live bake-off remains **pending**: OpenAI and Tavily keys are absent; one explicit OpenRouter/DeepSeek D1 request returned HTTP 402 before generation; the existing Terra Chat Completions tool incompatibility guard remains. Every candidate's real P0/P1 rate, inference latency, token consumption, cost and tool reliability is **untested/unknown**. No provider was silently substituted and no default model was selected or changed. See [M4-CHECKPOINT.md](M4-CHECKPOINT.md) for actual failures, verification, risks and delivery, and the [evaluation README](../../evals/README.md) for runnable capture/replay/comparison commands. M4 live acceptance is not satisfied. M5 and M6 subsequently completed their independent offline work; see their checkpoints.
 
 ### N.5 Demo fixtures (`seed:demo`)
 
@@ -1706,7 +1706,7 @@ One page, about 550 words.
 
 ## W. 60-second architecture script
 
-The final 149-word script and screen outline are in [architecture-script.md](architecture-script.md). This supersedes the original speculative bake-off claim; no live winner or conversational-quality result is established.
+The final 149-word script and screen outline are in [architecture-script.md. This supersedes the original speculative bake-off claim; no live winner or conversational-quality result is established.
 
 > Minimi tests what we said then and what changed since. Reprise keeps both records.
 

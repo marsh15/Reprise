@@ -3,6 +3,7 @@ import { ApiError, cancelTurn, getConversation, sendTurn, type HistoryPosition }
 import { chatReducer, initialState } from '../state';
 import type { MessageDTO, TurnRequest } from '../../shared/types';
 import { clearPendingTurn, readPendingTurn, savePendingTurn } from '../pendingTurn';
+import { sourceDateLabel } from '../sourceLabels';
 import { serverNow } from '../serverClock';
 import { Message } from './Message';
 import { Composer } from './Composer';
@@ -163,6 +164,7 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
     else controller?.abort();
   }
   const visibleUser = state.messages.findLast(message => message.role === 'user');
+  const questionDate = !loadError && !loading ? visibleUser?.localDate : undefined;
   const lastUser = state.retryableUser && state.retryableUser.seq > (visibleUser?.seq ?? 0) ? state.retryableUser : visibleUser;
   const reply = lastUser && state.messages.findLast(message => message.replyTo === lastUser.id);
   const retryable = unacknowledged.current || lastUser && (!reply || reply.status !== 'complete');
@@ -183,9 +185,10 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
   const showRetry = !loading && !loadError && !paging && !state.hasNewer && !state.busy && !request.current && retryable;
   const Title = empty || !conversationId ? 'p' : 'h1';
   return <main id="chat" className="chat" tabIndex={-1} aria-label="Conversation">
-    <div className={state.hasNewer ? 'context-bar has-history-jump' : 'context-bar'}>
+    <div className={`context-bar${state.hasNewer ? ' has-history-jump' : ''}${questionDate ? ' has-question-date' : ''}`}>
       <Title className={`context-title${conversationId ? '' : ' is-placeholder'}`} title={conversationId ? title ?? undefined : undefined}>{conversationId ? title || 'Untitled conversation' : 'New conversation'}</Title>
       {conversationId && origin === 'fixture' && <DemoTag />}
+      {questionDate && <time className="context-date tnum" dateTime={questionDate}>Asked {sourceDateLabel(questionDate, { day: 'numeric', month: 'short', year: 'numeric' })}</time>}
       {state.hasNewer && <button type="button" className="btn btn-secondary btn-sm history-latest" disabled={loading || paging} onClick={() => void load()}>Back to latest</button>}
     </div>
     <div className="thread" ref={thread} aria-busy={loading || paging} onScroll={event => {

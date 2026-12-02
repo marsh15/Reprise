@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { CitationRecord, SourceRecord } from '../../shared/research';
+import { demoCitationDetail, type CitationRecord, type SourceRecord } from '../../shared/research';
 import { fixedOrigin, placeCard, placeSheet } from '../floating';
 import { safeSourceUrl, sourceDateLabel } from '../sourceLabels';
 import { DemoTag, IconCheck, IconDash, IconWarning, Mark } from './Glyphs';
@@ -107,7 +107,7 @@ export function Citation({ marker, citation, source, observations = source ? [so
           </span>;
         })}</span>
         {citation?.state === 'verified' && <span className="card-check is-verified"><IconCheck />{observations.length > 1 ? 'Numbers and dates found across these observations; meaning and supporting date not checked.' : 'Numbers and dates found; meaning not checked.'}</span>}
-        {citation?.state === 'unchecked' && <span className="card-check is-unchecked"><IconDash />No numbers or dates checked.</span>}
+        {citation?.state === 'unchecked' && !(source?.fixture && citation.detail === demoCitationDetail) && <span className="card-check is-unchecked"><IconDash />No numbers or dates checked.</span>}
         {citation?.state === 'unverified' && <span className="card-check is-unverified"><IconWarning />Not found in the cited excerpt{citation.detail ? `: ${citation.detail.replace(/^not found in (?:cited excerpt|source):\s*/i, '')}` : '.'}</span>}
       </>}
     </span>

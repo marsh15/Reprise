@@ -32,7 +32,7 @@ export function ResearchStatus({ searches, sources, running }: { searches: Searc
   return <details className="research-status">
     <summary>
       <Mark kind="current" />
-      <span className="research-summary-text"><span className="tnum">{searches.length} {searches.length === 1 ? 'search' : 'searches'} · {sourceCount} {sourceCount === 1 ? 'source' : 'sources'} · {(duration / 1000).toFixed(1)} s</span>{hosts.length > 0 && <span className="research-hosts"> · {hosts.slice(0, 3).join(', ')}{hosts.length > 3 ? ` +${hosts.length - 3}` : ''}</span>}{warning && <> · <span className="research-warning"><IconWarning />{warning}</span></>}</span>
+      <span className="research-summary-text"><span className="tnum">{searches.length} {searches.length === 1 ? 'search' : 'searches'} · {sourceCount} {sourceCount === 1 ? 'source' : 'sources'}{duration >= 50 ? ` · ${(duration / 1000).toFixed(1)} s` : ''}</span>{hosts.length > 0 && <span className="research-hosts"> · {hosts.slice(0, 3).join(', ')}{hosts.length > 3 ? ` +${hosts.length - 3}` : ''}</span>}{warning && <> · <span className="research-warning"><IconWarning />{warning}</span></>}</span>
       <IconChevron className="chevron" />
     </summary>
     <ul className="research-queries">{searches.map(search => <li key={search.id}>

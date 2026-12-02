@@ -79,10 +79,9 @@ Over the same steps the page held no `<img>`, no `src` attributes and no backgro
 ## F. Additional hardening
 
 - **Implemented:** private DB file and directory modes on first creation (pre-existing files and parent directories are deliberately left alone); private temp directory for the preview helper.
-- **Deferred:**
-  - *Framing headers* (`frame-ancestors 'none'`). Clickjacking was rejected as an independent exploit, and the forgery path that made it relevant is now closed. Some preview tools embed localhost pages, and the header could break them. Low effort if the owner wants it.
-  - *Request-body byte limit.* After S1, only the owner's page or a native local client can reach `POST /api/turns`.
-  - *Total stream lifetime and answer-size caps.* The provider is owner-configured, and the audit rejected the related finding.
+- **Added in v1.0:** `X-Frame-Options: DENY` in development and production. The production Content Security Policy restricts scripts and network connections to the same origin, allows the hashed theme initializer, and denies framing. Development retains Vite's script and style handling for hot reload.
+- **Turn request limit:** `POST /api/turns` returns HTTP 413 above 64 KiB, including streamed request bodies. The limit leaves room for JSON escaping of the existing 8,000-character message maximum.
+- **Deferred:** Total stream lifetime and answer-size caps. The provider is owner-configured.
 - **Rejected:** a CSRF token or custom-header scheme. A browser cannot forge Origin or Fetch Metadata, and native clients can read any token from the page, so neither would add protection.
 
 ## G. API request policy (`admit()`, every request)
@@ -202,11 +201,6 @@ No disagreement remains, other than finding 2, which is left for the owner.
 - No real-browser DNS-rebinding run was performed. Very old browsers that send neither Origin nor Fetch Metadata on cross-origin POSTs are unsupported (step G8).
 - Prompt-injected links still exist as clickable text. The mitigation removes zero-click fetches, not deliberate clicks.
 
-## P. Readiness decision
+## P. Operating scope
 
-**Ready for owner review and controlled integration.** All four confirmed findings are closed and verified on the real server, and the Markdown-image channel is closed in a real browser. The reviewer's demonstrated regressions are fixed. Nothing is committed, pushed or merged.
-
-Open owner decisions, none of them blockers for integration:
-1. Whether to tighten existing database file modes (finding 2).
-2. Whether to add framing headers.
-3. Whether to add real authentication if Reprise ever runs on a shared machine.
+The confirmed findings from the original review were addressed before v1.0. Reprise assumes one trusted local user. File permissions on an existing database and isolation between operating-system users depend on the installation. A shared deployment would need authentication and a separate deployment review.
