@@ -10,7 +10,19 @@ export class TurnError extends Error {
   constructor(public code: string, message: string, public status: 404 | 409, public retryable = false) { super(message); }
 }
 
-export function createTurnService(repo: Repo, runTurn: RunTurn, clock: Clock, model: string) {
+// What the person can do about a failed answer depends on why the provider refused it.
+export function failureMessage(error: string | undefined) {
+  const status = Number(/^llm_http_(\d{3})$/.exec(error ?? '')?.[1]);
+  if (status === 401 || status === 403) return 'The model provider rejected the API key. Check LLM_API_KEY, then retry.';
+  if (status === 404) return "The model provider couldn't find the configured model. Check LLM_MODEL, then retry.";
+  if (status === 429) return 'The model provider is rate-limiting this key, or its credit has run out. Wait, then retry.';
+  if (status >= 400 && status < 500) return 'The model provider rejected the request. Retry; if it keeps failing, check the server log.';
+  return "I couldn't finish this answer — the model didn't respond.";
+}
+
+type Log = (level: 'warn', event: string, fields: Record<string, unknown>) => void;
+
+export function createTurnService(repo: Repo, runTurn: RunTurn, clock: Clock, model: string, log: Log = () => {}) {
   const active = new Map<string, { controller: AbortController; done: Promise<void>; clientMessageId: string }>();
   const deleting = new Set<string>();
   let closing = false;
@@ -82,7 +94,8 @@ export function createTurnService(repo: Repo, runTurn: RunTurn, clock: Clock, mo
           const terminal = result.status === 'complete'
             ? { type: 'turn.completed' as const, assistantMessageId, stats: result.stats }
             : { type: 'turn.error' as const, code: result.status === 'interrupted' ? 'cancelled' as const : 'llm_unavailable' as const,
-              message: result.status === 'interrupted' ? 'Answer stopped.' : "I couldn't finish this answer — the model didn't respond.", retryable: true };
+              message: result.status === 'interrupted' ? 'Answer stopped.' : failureMessage(result.error), retryable: true };
+          if (result.status === 'failed') log('warn', 'turn.failed', { conversationId: user.conversationId, traceId, error: result.error ?? 'unknown', latencyMs: result.stats.latencyMs });
           await emit(terminal);
         } catch {
           try { await emit({ type: 'turn.error', code: 'internal', message: 'Could not save the answer. Your message is saved; retry it.', retryable: true }); } catch { /* Disconnected client. */ }

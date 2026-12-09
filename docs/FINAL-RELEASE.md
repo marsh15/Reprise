@@ -1,8 +1,15 @@
-# Reprise v1.0
+# Reprise v1.0.1
 
 Reprise is a finished portfolio project for local use. It retrieves prior messages by date and topic, searches the web for fresh observations, and shows the publication and retrieval dates behind each citation. The demo uses labelled fictional records and opens without provider calls.
 
-## Release changes
+## v1.0.1 fixes
+
+- A refused answer now says why. A rejected API key, a missing model, rate limiting and other provider refusals each get their own message instead of "the model didn't respond", and the server logs a `turn.failed` warning with the error code.
+- Sidebar previews show plain text, without Markdown syntax or citation markers.
+- The composer shows a character count from 7,000 characters and says when the 8,000-character limit cuts off pasted text.
+- The page has a favicon and a description, and the Content Security Policy hashes the built page's inline script at startup instead of using a fixed hash.
+
+## v1.0 release changes
 
 - The conversation header shows the latest visible question date. Wide source rails show when more labels are above or below. Offline demo records display fixture labels without placeholder timings.
 - The production server restricts script execution and framing through a Content Security Policy. Both server modes deny framing and cap turn submissions at 64 KiB.
@@ -10,7 +17,7 @@ Reprise is a finished portfolio project for local use. It retrieves prior messag
 
 ## Verification
 
-See the [README](../README.md#verify) for the 2 December 2026 release checks and reproduction commands. Browser verification uses Chromium with an isolated demo database, and mock evaluations exercise the harness and orchestration. Prior provider results are documented separately. [Historical release report](history/2026-11-14-RELEASE.md) · [Evaluation guide](../evals/README.md)
+See the [README](../README.md#verify) for the 10 December 2026 release checks and reproduction commands. Browser verification uses Chromium with an isolated demo database, and mock evaluations exercise the harness and orchestration. Prior provider results are documented separately. [Historical release report](history/2026-11-14-RELEASE.md) · [Evaluation guide](../evals/README.md)
 
 ## Scope and limits
 

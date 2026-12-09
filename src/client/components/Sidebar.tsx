@@ -5,6 +5,7 @@ import { BrandMark, DemoTag, IconClose, IconMenu, IconMore, IconPlus, IconTrash 
 // Demo fixtures open every message with the same disclosure; the row already says "Demo", so the preview shows what follows it.
 const DEMO_PREFIX = /^\[Demo conversation[^\]]*\]\s*/;
 import { ThemeControl } from './ThemeControl';
+import { plainPreview } from '../plainPreview';
 
 const UNTITLED = 'Untitled conversation';
 
@@ -139,7 +140,7 @@ export function Sidebar({ conversations, selected, now, historyState = 'ready', 
         {group.items.map(conversation => <div className="conversation" key={conversation.id} data-selected={selected === conversation.id ? '' : undefined} ref={menu === conversation.id ? menuContainer : undefined}>
           <button type="button" className="conversation-open" aria-current={selected === conversation.id ? 'page' : undefined} onClick={() => { onSelect(conversation.id); if (open) closeDrawer(); else setMenu(null); }}>
             <strong>{conversation.title || UNTITLED}</strong>
-            <span>{conversation.origin === 'fixture' ? 'Demo · ' : ''}{conversation.origin === 'fixture' ? conversation.preview.replace(DEMO_PREFIX, '') : conversation.preview}</span>
+            <span>{conversation.origin === 'fixture' ? 'Demo · ' : ''}{plainPreview(conversation.origin === 'fixture' ? conversation.preview.replace(DEMO_PREFIX, '') : conversation.preview)}</span>
           </button>
           <button type="button" ref={menu === conversation.id ? menuTrigger : undefined} className="options" aria-label={`Options for ${conversation.title || UNTITLED}`} aria-expanded={menu === conversation.id} onClick={() => setMenu(menu === conversation.id ? null : conversation.id)}><IconMore /></button>
           {menu === conversation.id && <div className="options-menu" ref={menuPanel} role="group" aria-label={`Delete ${conversation.title || UNTITLED}`} aria-describedby={confirming ? confirmId : undefined}>

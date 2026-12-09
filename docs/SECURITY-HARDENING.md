@@ -79,7 +79,7 @@ Over the same steps the page held no `<img>`, no `src` attributes and no backgro
 ## F. Additional hardening
 
 - **Implemented:** private DB file and directory modes on first creation (pre-existing files and parent directories are deliberately left alone); private temp directory for the preview helper.
-- **Added in v1.0:** `X-Frame-Options: DENY` in development and production. The production Content Security Policy restricts scripts and network connections to the same origin, allows the hashed theme initializer, and denies framing. Development retains Vite's script and style handling for hot reload.
+- **Added in v1.0:** `X-Frame-Options: DENY` in development and production. The production Content Security Policy restricts scripts and network connections to the same origin, allows the theme initializer by a hash computed from `dist/index.html` at startup, and denies framing. Development retains Vite's script and style handling for hot reload.
 - **Turn request limit:** `POST /api/turns` returns HTTP 413 above 64 KiB, including streamed request bodies. The limit leaves room for JSON escaping of the existing 8,000-character message maximum.
 - **Deferred:** Total stream lifetime and answer-size caps. The provider is owner-configured.
 - **Rejected:** a CSRF token or custom-header scheme. A browser cannot forge Origin or Fetch Metadata, and native clients can read any token from the page, so neither would add protection.

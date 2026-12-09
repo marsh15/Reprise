@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef } from 'react';
 import { IconArrowUp, IconStop } from './Glyphs';
 
+const MAX_LENGTH = 8000; // Mirrors turnRequestSchema; the field stops accepting text here.
+const COUNT_FROM = 7000;
+
 export function Composer({ busy, disabled, text, onTextChange, onSend, onStop }: { busy: boolean; disabled: boolean; text: string; onTextChange: (text: string) => void; onSend: (text: string) => Promise<void>; onStop: () => void }) {
   const hintId = useId();
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -20,7 +23,7 @@ export function Composer({ busy, disabled, text, onTextChange, onSend, onStop }:
   }
   return <form className="composer" onSubmit={event => { event.preventDefault(); submit(); }}>
     <div className="composer-field">
-      <textarea ref={textarea} aria-label="Message" aria-describedby={hintId} placeholder="Message Reprise…" value={text} maxLength={8000} rows={1}
+      <textarea ref={textarea} aria-label="Message" aria-describedby={hintId} placeholder="Message Reprise…" value={text} maxLength={MAX_LENGTH} rows={1}
         onChange={event => onTextChange(event.target.value)} onKeyDown={event => {
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); submit(); }
         }} />
@@ -29,5 +32,8 @@ export function Composer({ busy, disabled, text, onTextChange, onSend, onStop }:
         : <button type="submit" className="composer-send" aria-label="Send" disabled={disabled || !text.trim()}><IconArrowUp /></button>}
     </div>
     <small id={hintId} className="composer-hint"><kbd>Enter</kbd> to send · <kbd>Shift+Enter</kbd> for a new line{busy ? <> · <kbd>Esc</kbd> to stop</> : ''}</small>
+    {text.length >= COUNT_FROM && <small className={`composer-count tnum${text.length >= MAX_LENGTH ? ' is-full' : ''}`}>
+      {text.length.toLocaleString()} / {MAX_LENGTH.toLocaleString()} characters<span role="status">{text.length >= MAX_LENGTH ? ' · Limit reached; longer text is cut off.' : ''}</span>
+    </small>}
   </form>;
 }

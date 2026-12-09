@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { getRequestListener } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
@@ -22,7 +23,7 @@ async function main() {
   if (production && !existsSync('dist/index.html')) throw new Error('Build the client first: npm run build.');
   const store = openDatabase(config.REPRISE_DB_PATH);
   const repo = createRepo(store);
-  const turns = createTurnService(repo, createRunTurn(createLlm(config), config, { now: clock.now }), clock, config.LLM_MODEL);
+  const turns = createTurnService(repo, createRunTurn(createLlm(config), config, { now: clock.now }), clock, config.LLM_MODEL, log);
   const apiListener = getRequestListener(createApp(config, clock, { repo, turns }).fetch);
   const httpServer = createServer();
   // Runs before Hono and Vite so neither can be reached by a rejected request.
@@ -38,10 +39,10 @@ async function main() {
       return c.res;
     });
     const webListener = getRequestListener(web.fetch);
+    const policy = contentSecurityPolicy(readFileSync('dist/index.html', 'utf8'));
     httpServer.on('request', (req, res) => {
       res.setHeader('X-Frame-Options', 'DENY');
-      // The hash allows the inline pre-paint theme script in client/index.html.
-      res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self' 'sha256-rk4AFdjg4Ma202m3nx7TR+Cx5OSDC6yRzXxBTIdMUuI='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+      res.setHeader('Content-Security-Policy', policy);
       if (!admitted(req, res)) return;
       if (isApi(req.url)) void apiListener(req, res);
       else void webListener(req, res);
@@ -94,3 +95,10 @@ main().catch((error: unknown) => {
   console.error(error instanceof Error ? error.message : 'Could not start Reprise.');
   process.exitCode = 1;
 });
+
+// Hashes every inline script in the built page (the pre-paint theme script), so editing it cannot silently break the policy.
+function contentSecurityPolicy(html: string) {
+  const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+    .map(([, script]) => `'sha256-${createHash('sha256').update(script).digest('base64')}'`);
+  return `default-src 'none'; script-src 'self' ${hashes.join(' ')}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+}

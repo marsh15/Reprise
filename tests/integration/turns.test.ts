@@ -177,10 +177,13 @@ it('recovers the identity of an orphaned user after a crash without making anoth
 });
 it('persists model failures as failed and safely replays the failure', async () => {
   const failing = fakeLlm({ fail: true });
-  const failedTurns = createTurnService(repo, createRunTurn(failing.llm, config), clock, config.LLM_MODEL);
+  const logged: [string, string, Record<string, unknown>][] = [];
+  const failedTurns = createTurnService(repo, createRunTurn(failing.llm, config), clock, config.LLM_MODEL, (...entry) => { logged.push(entry); });
   const request = input(); const prepared = failedTurns.prepare(request); const events: TurnEvent[] = [];
   await prepared.run(async event => { events.push(event); });
   expect(events.at(-1)).toMatchObject({ type: 'turn.error', code: 'llm_unavailable' });
+  // The reason is logged for the operator; the message text and credentials are not.
+  expect(logged).toEqual([['warn', 'turn.failed', expect.objectContaining({ conversationId: prepared.conversationId, error: expect.any(String) })]]);
   expect(repo.getConversationMessages(prepared.conversationId)[1].status).toBe('failed');
   await failedTurns.prepare(request).run(async () => {});
   expect(failing.requests).toHaveLength(1);
