@@ -4,20 +4,11 @@ import type { Clock } from '../clock';
 import type { Repo, StoredMessage } from '../db/repo';
 import { recall } from '../memory/recall';
 import { recallItems } from '../../shared/memory';
+import { failureMessage } from '../../shared/failure';
 import type { RunTurn } from '../agent/runTurn';
 
 export class TurnError extends Error {
   constructor(public code: string, message: string, public status: 404 | 409, public retryable = false) { super(message); }
-}
-
-// What the person can do about a failed answer depends on why the provider refused it.
-export function failureMessage(error: string | undefined) {
-  const status = Number(/^llm_http_(\d{3})$/.exec(error ?? '')?.[1]);
-  if (status === 401 || status === 403) return 'The model provider rejected the API key. Check LLM_API_KEY, then retry.';
-  if (status === 404) return "The model provider couldn't find the configured model. Check LLM_MODEL, then retry.";
-  if (status === 429) return 'The model provider is rate-limiting this key, or its credit has run out. Wait, then retry.';
-  if (status >= 400 && status < 500) return 'The model provider rejected the request. Retry; if it keeps failing, check the server log.';
-  return "I couldn't finish this answer — the model didn't respond.";
 }
 
 type Log = (level: 'warn', event: string, fields: Record<string, unknown>) => void;
@@ -116,7 +107,7 @@ export function createTurnService(repo: Repo, runTurn: RunTurn, clock: Clock, mo
           await emit({ type: 'turn.completed', assistantMessageId: reply.id, stats });
         } else {
           await emit({ type: 'turn.error', code: reply?.status === 'failed' ? 'llm_unavailable' : 'cancelled',
-            message: 'The previous attempt did not finish. Retry the saved user message.', retryable: true });
+            message: reply?.failureReason ?? 'The previous attempt did not finish. Retry the saved user message.', retryable: true });
         }
       },
     };

@@ -20,6 +20,7 @@ export const messageSchema = z.object({
   status: z.enum(['complete', 'interrupted', 'failed']), createdAt: z.string(),
   evidence: evidenceSchema.optional(), recall: z.array(recallItemSchema).optional(), localDate: z.string(), timezone: z.string().optional(),
   seq: z.number().int(), replyTo: z.string().nullable(), clientMessageId: z.uuid().nullish(),
+  failureReason: z.string().optional(),
 });
 export type MessageDTO = z.infer<typeof messageSchema>;
 export const conversationSchema = z.object({

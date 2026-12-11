@@ -175,17 +175,26 @@ it('recovers the identity of an orphaned user after a crash without making anoth
   await collect(await post({ ...request, conversationId: user.conversationId, retryOfUserMessageId: user.id }));
   expect(repo.getConversationMessages(user.conversationId)).toHaveLength(2);
 });
-it('persists model failures as failed and safely replays the failure', async () => {
-  const failing = fakeLlm({ fail: true });
+it('keeps a model refusal in the saved conversation and replays its reason', async () => {
+  const failing = fakeLlm({ fail: 401 });
   const logged: [string, string, Record<string, unknown>][] = [];
-  const failedTurns = createTurnService(repo, createRunTurn(failing.llm, config), clock, config.LLM_MODEL, (...entry) => { logged.push(entry); });
-  const request = input(); const prepared = failedTurns.prepare(request); const events: TurnEvent[] = [];
-  await prepared.run(async event => { events.push(event); });
-  expect(events.at(-1)).toMatchObject({ type: 'turn.error', code: 'llm_unavailable' });
-  // The reason is logged for the operator; the message text and credentials are not.
-  expect(logged).toEqual([['warn', 'turn.failed', expect.objectContaining({ conversationId: prepared.conversationId, error: expect.any(String) })]]);
-  expect(repo.getConversationMessages(prepared.conversationId)[1].status).toBe('failed');
-  await failedTurns.prepare(request).run(async () => {});
+  turns = createTurnService(repo, createRunTurn(failing.llm, config), clock, config.LLM_MODEL, (...entry) => { logged.push(entry); });
+  app = createApp(config, clock, { repo, turns });
+  const request = input();
+  const events = await collect(await post(request));
+  const started = events[0];
+  if (started.type !== 'turn.started') throw new Error('Expected turn.started');
+  const { conversationId } = started;
+  const refusal = {
+    type: 'turn.error', code: 'llm_unavailable', retryable: true,
+    message: 'The model provider rejected the API key. Check LLM_API_KEY, then retry.',
+  };
+  expect(events.at(-1)).toEqual(refusal);
+  expect(logged).toEqual([['warn', 'turn.failed', expect.objectContaining({ conversationId, error: 'llm_http_401' })]]);
+  const response = await app.request(`/api/conversations/${conversationId}`);
+  const page = conversationPageSchema.parse(await response.json());
+  expect(page.messages[1]).toMatchObject({ status: 'failed', failureReason: refusal.message });
+  expect((await collect(await post(request))).at(-1)).toEqual(refusal);
   expect(failing.requests).toHaveLength(1);
 });
 it('cancels through the HTTP endpoint and rejects new work during deletion', async () => {

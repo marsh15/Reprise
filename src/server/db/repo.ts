@@ -4,12 +4,13 @@ import type { Conversation, MessageDTO, TurnStats } from '../../shared/types';
 import { demoCitationDetail, type Evidence, type SourceRecord, type SearchRecord, type CitationRecord } from '../../shared/research';
 import type { Store } from './db';
 import type { RecallItem, RecallPacket } from '../../shared/memory';
+import { failureMessage } from '../../shared/failure';
 
 type UserInput = { conversationId: string; clientMessageId: string; text: string; timezone: string; now: Date };
 export type StoredMessage = MessageDTO & { conversationId: string; clientMessageId: string | null; timezone: string; meta: string | null };
 type MessageRow = { id: string; conversation_id: string; seq: number; role: MessageDTO['role']; content: string; status: MessageDTO['status']; created_at: string; local_date: string; tz: string; reply_to: string | null; client_message_id: string | null; meta: string | null };
 type SourceRef = Pick<SourceRecord, 'sourceId' | 'n'>;
-type MessageMeta = { recall?: RecallItem[]; sourceRefs?: SourceRef[] };
+type MessageMeta = { recall?: RecallItem[]; sourceRefs?: SourceRef[]; error?: string };
 const pageSize = 40;
 
 export function createRepo(store: Store) {
@@ -30,6 +31,8 @@ export function createRepo(store: Store) {
       timezone: row.tz, replyTo: row.reply_to, clientMessageId: row.client_message_id, meta: row.meta,
       ...(meta?.recall ? { recall: meta.recall } : {}),
       ...(row.role === 'assistant' ? { evidence: evidence.get(row.id)! } : {}),
+      // Failed answers keep the provider's reason so it survives a reload; older rows have none and show the generic line.
+      ...(row.status === 'failed' && meta?.error ? { failureReason: failureMessage(meta.error) } : {}),
     }));
   }
   function message(query: string, ...params: SQLInputValue[]): StoredMessage | undefined {
@@ -208,10 +211,11 @@ export function createRepo(store: Store) {
     ftsTurnIdsOnDates: (query: string, ranges: { from: string; to: string }[], excludeIds: string[] = []) => ftsTurnIds(query, { ranges, excludeIds, limit: -1 }),
     historyStart: () => (sql("SELECT MIN(local_date) AS date FROM messages").get() as {date: string | null}).date,
     insertUserMessage: (input: UserInput) => store.transaction(() => findClientMessage(input.clientMessageId) ?? insertMessage({ ...input, id: randomUUID(), role: 'user', status: 'complete' })),
-    insertAssistantTurn: (input: { id: string; user: StoredMessage; text: string; status: MessageDTO['status']; now: Date; model: string; stats: TurnStats; evidence?: Evidence; recall?: RecallItem[]; assumptions?: unknown; clientMessageId?: string }) => store.transaction(() => {
+    insertAssistantTurn: (input: { id: string; user: StoredMessage; text: string; status: MessageDTO['status']; now: Date; model: string; stats: TurnStats; evidence?: Evidence; recall?: RecallItem[]; assumptions?: unknown; clientMessageId?: string; error?: string }) => store.transaction(() => {
       insertMessage({ id: input.id, conversationId: input.user.conversationId, role: 'assistant', text: input.text,
         status: input.status, timezone: input.user.timezone, now: input.now, replyTo: input.user.id, clientMessageId: input.clientMessageId,
         meta: JSON.stringify({ model: input.model, ...input.stats, recall: input.recall, assumptions: input.assumptions,
+          ...(input.status === 'failed' && input.error ? { error: input.error } : {}),
           sourceRefs: input.evidence?.sources.map(({ sourceId, n }) => ({ sourceId, n })) ?? [] }),
       });
       if (input.evidence) saveEvidence(input.id, input.evidence);

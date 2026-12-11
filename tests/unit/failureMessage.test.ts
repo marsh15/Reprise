@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { failureMessage } from '../../src/server/turns/service';
+import { failureMessage } from '../../src/shared/failure';
 
 it('tells the person why the model provider refused an answer', () => {
   expect(failureMessage('llm_http_401')).toMatch(/rejected the API key/);

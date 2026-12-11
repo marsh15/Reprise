@@ -20,7 +20,7 @@ const MarkerFocus = createContext<{ active: number | null; railed: boolean; onMa
 const dateOptions: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' };
 const timeOptions: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
 
-export function Message({ message, running = false, onRecall, highlighted = false, showDate = true }: { message: MessageDTO; running?: boolean; onRecall?: (item: RecallItem) => void; highlighted?: boolean; showDate?: boolean }) {
+export function Message({ message, running = false, onRecall, highlighted = false, showDate = true, showFailureReason = true }: { message: MessageDTO; running?: boolean; onRecall?: (item: RecallItem) => void; highlighted?: boolean; showDate?: boolean; showFailureReason?: boolean }) {
   const user = message.role === 'user';
   const [active, setActive] = useState<number | null>(null);
   // Labels hang one by one only when this answer has just finished streaming; history loads still.
@@ -72,6 +72,7 @@ export function Message({ message, running = false, onRecall, highlighted = fals
       } }), [message.evidence, running, searchIds]);
   const date = message.localDate ? sourceDateLabel(message.localDate, dateOptions) : '';
   const time = message.localDate ? sourceDateLabel(message.createdAt, { ...timeOptions, timeZone: message.timezone }) : '';
+  const failureReason = showFailureReason ? message.failureReason : undefined;
   return <article ref={article} id={`message-${message.id}`} tabIndex={user ? -1 : undefined} className={`message ${message.role}${highlighted ? ' recall-highlight' : ''}`} aria-label={user ? 'Your message' : 'Reprise answer'}>
     <div className="message-label">{user ? 'You' : <><BrandMark />Reprise</>}{message.localDate && <time className="message-time" dateTime={message.createdAt}> · {showDate ? `${date}, ${time}` : time}</time>}</div>
     {message.localDate && <time className="dateline tnum" dateTime={message.createdAt}>{showDate && <span>{date}</span>}<span>{time}</span></time>}
@@ -79,7 +80,7 @@ export function Message({ message, running = false, onRecall, highlighted = fals
       {!user && !!message.recall?.length && <RecallRow items={message.recall} onNavigate={onRecall} />}
       {!user && message.evidence && <ResearchStatus searches={message.evidence.searches} sources={message.evidence.sources} running={running && message.evidence.searches.some(s => s.status === 'error' && !s.error)} />}
       {user ? <div className="message-bubble"><p>{message.content}</p></div> : <div className="prose"><MarkerFocus.Provider value={focus}><Markdown remarkPlugins={[remarkGfm, citationMarkdown]} urlTransform={url => /^(https?:\/\/|#citation-\d+$)/i.test(url) ? url : ''} components={components}>{message.content}</Markdown></MarkerFocus.Provider></div>}
-      {message.status !== 'complete' && <p className={`outcome ${message.status === 'interrupted' ? 'is-interrupted' : 'is-failed'}`}>{message.status === 'interrupted' ? <IconStop /> : <IconWarning />}<span>{message.status === 'interrupted' ? 'Stopped · This answer is incomplete.' : 'Answer failed · This answer is incomplete.'}</span></p>}
+      {message.status !== 'complete' && <p className={`outcome ${message.status === 'interrupted' ? 'is-interrupted' : 'is-failed'}`}>{message.status === 'interrupted' ? <IconStop /> : <IconWarning />}<span>{message.status === 'interrupted' ? 'Stopped · This answer is incomplete.' : `Answer failed · ${failureReason ?? 'This answer is incomplete.'}`}</span></p>}
     </div>
     {!user && message.evidence && !running && <SourceLabels markers={citedMarkers(message.content)} sources={message.evidence.sources} citations={message.evidence.citations} searchIds={searchIds} active={active} onActive={setActive} fresh={fresh} />}
   </article>;

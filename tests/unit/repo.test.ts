@@ -108,3 +108,12 @@ it('survives reopening a file and does not rerun migrations', () => {
 it('rejects asynchronous transactions without committing writes', () => {
   expect(() => store.transaction(() => Promise.resolve())).toThrow('synchronous');
 });
+it('keeps a failed answer\'s provider reason so it survives a reload', () => {
+  const first = user();
+  const failed = repo.insertAssistantTurn({ id: randomUUID(), user: first, text: '', status: 'failed', error: 'llm_http_401', now, model: 'fake', stats });
+  expect(failed.failureReason).toMatch(/rejected the API key/);
+  expect(repo.getConversationMessages(first.conversationId).at(-1)!.failureReason).toMatch(/rejected the API key/);
+  const second = repo.insertUserMessage({ conversationId: first.conversationId, clientMessageId: randomUUID(), text: 'Again', timezone: 'UTC', now });
+  const stopped = repo.insertAssistantTurn({ id: randomUUID(), user: second, text: 'partial', status: 'interrupted', error: 'cancelled', now, model: 'fake', stats });
+  expect(stopped.failureReason).toBeUndefined();
+});
