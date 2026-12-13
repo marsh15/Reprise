@@ -1,6 +1,11 @@
-# Reprise v1.0.1
+# Reprise v1.0.2
 
 Reprise is a finished portfolio project for local use. It retrieves prior messages by date and topic, searches the web for fresh observations, and shows the publication and retrieval dates behind each citation. The demo uses labelled fictional records and opens without provider calls.
+
+## v1.0.2 fixes
+
+- A refusal reason survives a reload. The classified failure code is saved with the attempt, so reopening a conversation or replaying a request shows the specific message again. Answers that failed before this release keep the generic fallback.
+- Dependencies were refreshed within their existing version ranges.
 
 ## v1.0.1 fixes
 
@@ -17,7 +22,7 @@ Reprise is a finished portfolio project for local use. It retrieves prior messag
 
 ## Verification
 
-See the [README](../README.md#verify) for the 10 December 2026 release checks and reproduction commands. Browser verification uses Chromium with an isolated demo database, and mock evaluations exercise the harness and orchestration. Prior provider results are documented separately. [Historical release report](history/2026-11-14-RELEASE.md) · [Evaluation guide](../evals/README.md)
+See the [README](../README.md#verify) for the 13 December 2026 release checks and reproduction commands. Browser verification uses Chromium with an isolated demo database, and mock evaluations exercise the harness and orchestration. Prior provider results are documented separately. [Historical release report](history/2026-11-14-RELEASE.md) · [Evaluation guide](../evals/README.md)
 
 ## Scope and limits
 
