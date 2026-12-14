@@ -2,8 +2,12 @@ const stopwords = new Set(`a about above after again against all am an and are a
 ask asked said say answer answers tell told remember discussed discuss talked talk chat conversation conversations still correct true accurate valid changed change changes anything any previously previous recommend recommended recommendations time thing first shorter simply rephrase please updates news outdated
 sunday monday tuesday wednesday thursday friday saturday january february march april may june july august september october november december jan feb mar apr jun jul aug sep sept oct nov dec today yesterday last week weeks day days month months morning afternoon earlier since ago st nd rd th`.split(/\s+/));
 
+// Words are Unicode letter/digit runs that keep inner apostrophes, so "don't" stays one stopword instead of
+// leaking "don", and "café" stays whole (the FTS tokenizer folds its accent when it searches).
+const word = /[\p{L}\p{M}\p{N}_]+(?:'[\p{L}\p{M}\p{N}_]+)*/gu;
 export function topicTerms(text: string): string[] {
-  return [...new Set(text.split(/\W+/).filter(token => !stopwords.has(token.toLowerCase()) && !/^\d+(st|nd|rd|th)?$/i.test(token)
+  const words = text.normalize('NFC').replace(/[’‘]/g, "'").match(word) ?? [];
+  return [...new Set(words.map(token => token.replace(/'s$/i, '')).filter(token => !stopwords.has(token.toLowerCase()) && !/^\d+(st|nd|rd|th)?$/i.test(token)
     && (token.length >= 3 || /^[A-Z]{2}$/.test(token))).map(token => token.toLowerCase()))].slice(0, 8);
 }
 export function ftsQuery(terms: string[]): string { return terms.map(term => `"${term.replaceAll('"', '')}"`).join(' OR '); }

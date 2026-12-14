@@ -115,6 +115,22 @@ it('drops dates/meta words, keeps two-letter uppercase acronyms, caps and dedupl
   expect(topicTerms('What did I ask last Tuesday 3 November about AI DB AI?')).toEqual(['ai', 'db']);
   expect(topicTerms('one two three four five six seven eight nine')).toHaveLength(8);
 });
+it('keeps contractions whole and accented words intact', () => {
+  expect(topicTerms("I don't remember what you said about Postgres")).toEqual(['postgres']);
+  expect(topicTerms('What isn’t working with Neon? It won’t start.')).toEqual(['working', 'neon', 'start']);
+  expect(topicTerms('Postgres’s pricing and O’Reilly books')).toEqual(['postgres', 'pricing', "o'reilly", 'books']);
+  expect(topicTerms('Qué pasó con el café y la crème brûlée?')).toEqual(['qué', 'pasó', 'con', 'café', 'crème', 'brûlée']);
+});
+it('does not pick a date because of a contraction fragment', () => {
+  pastTurn(repo, "Why don't my builds run?"); pastTurn(repo, 'Weekend plans?', '2026-11-10');
+  const packet = read("Last Tuesday I don't remember what you said about Neon.");
+  expect(packet.resolutions[0].chosen).toBe('2026-11-10');
+  expect(packet.resolutions[0].note).toContain('No topic match');
+});
+it('matches accented topic words against stored history', () => {
+  pastTurn(repo, 'Mejor café en Madrid?'); pastTurn(repo, 'Weekend plans?', '2026-11-10');
+  expect(read('Last Tuesday, what did you say about café?').resolutions[0].chosen).toBe('2026-11-03');
+});
 it('keeps BM25 selection bounded and breaks equal-rank ties by recency', () => {
   pastTurn(repo, 'Postgres host', '2026-11-03', { answer: 'Short answer.' });
   pastTurn(repo, 'Postgres host', '2026-11-10', { answer: 'Short answer.' });
