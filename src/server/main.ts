@@ -41,7 +41,7 @@ async function main() {
     const webListener = getRequestListener(web.fetch);
     const policy = contentSecurityPolicy(readFileSync('dist/index.html', 'utf8'));
     httpServer.on('request', (req, res) => {
-      res.setHeader('X-Frame-Options', 'DENY');
+      securityHeaders(res);
       res.setHeader('Content-Security-Policy', policy);
       if (!admitted(req, res)) return;
       if (isApi(req.url)) void apiListener(req, res);
@@ -55,7 +55,7 @@ async function main() {
     });
     httpServer.on('request', (req, res) => {
       if (!admitted(req, res)) return;
-      res.setHeader('X-Frame-Options', 'DENY');
+      securityHeaders(res);
       if (isApi(req.url)) void apiListener(req, res);
       else vite!.middlewares(req, res);
     });
@@ -90,6 +90,13 @@ async function main() {
 }
 
 const isApi = (url = '/') => isApiPath(url.split('?')[0]);
+
+// No framing, no MIME sniffing of API or asset responses, and no Referer sent to linked sources.
+function securityHeaders(res: import('node:http').ServerResponse) {
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+}
 
 main().catch((error: unknown) => {
   console.error(error instanceof Error ? error.message : 'Could not start Reprise.');
