@@ -115,7 +115,7 @@ npm run eval -- --mock --only R1,R2,R3
 
 These checks run offline and use deterministic model and search fixtures. Mock results measure the harness and orchestration. CI runs the same checks on Node 24 and 26. [CI workflow](.github/workflows/verify.yml)
 
-The 13 December 2026 v1.0.2 check passed type checking, all 800 tests across 50 files, the production build and server smoke, all 23 mock scenarios, and the three targeted recall scenarios on Node 26.10.0. The production dependency audit reported zero vulnerabilities.
+The 15 December 2026 v1.0.3 check passed type checking, all 803 tests across 50 files, the production build and server smoke, all 23 mock scenarios, and the three targeted recall scenarios on Node 26.10.0. The production dependency audit reported zero vulnerabilities.
 
 For provider checks, use the following commands with valid credentials. They consume provider credits.
 
