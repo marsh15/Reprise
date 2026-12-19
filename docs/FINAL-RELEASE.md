@@ -1,6 +1,11 @@
-# Reprise v1.0.3
+# Reprise v1.0.4
 
 Reprise is a finished portfolio project for local use. It retrieves prior messages by date and topic, searches the web for fresh observations, and shows the publication and retrieval dates behind each citation. The demo uses labelled fictional records and opens without provider calls.
+
+## v1.0.4 fixes
+
+- Remote model endpoints now require HTTPS. If your provider uses a remote HTTP URL, change `LLM_BASE_URL` to its HTTPS endpoint before starting Reprise. Local HTTP endpoints on localhost, 127.x.x.x and [::1] still work.
+- Both server modes set `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `X-Frame-Options: DENY` before request admission. Integration checks cover the page, API and a rejected request.
 
 ## v1.0.3 fixes
 
@@ -27,7 +32,7 @@ Reprise is a finished portfolio project for local use. It retrieves prior messag
 
 ## Verification
 
-See the [README](../README.md#verify) for the 15 December 2026 release checks and reproduction commands. Browser verification uses Chromium with an isolated demo database, and mock evaluations exercise the harness and orchestration. Prior provider results are documented separately. [Historical release report](history/2026-11-14-RELEASE.md) · [Evaluation guide](../evals/README.md)
+See the [README](../README.md#verify) for the 19 December 2026 release checks and reproduction commands. Browser verification uses Chromium with an isolated demo database, and mock evaluations exercise the harness and orchestration. Prior provider results are documented separately. [Historical release report](history/2026-11-14-RELEASE.md) · [Evaluation guide](../evals/README.md)
 
 ## Scope and limits
 

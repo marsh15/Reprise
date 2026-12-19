@@ -54,8 +54,8 @@ async function main() {
       appType: 'spa',
     });
     httpServer.on('request', (req, res) => {
-      if (!admitted(req, res)) return;
       securityHeaders(res);
+      if (!admitted(req, res)) return;
       if (isApi(req.url)) void apiListener(req, res);
       else vite!.middlewares(req, res);
     });

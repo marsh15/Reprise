@@ -63,8 +63,10 @@ it('runs the real process, aborts on socket loss, persists across restart, and s
     const home = await request('/');
     const html = await home.text();
     expect(html).toContain('<div id="root">');
-    expect(home.headers.get('x-frame-options')).toBe('DENY');
-    for (const response of [home, await request('/api/health')]) {
+    const rejected = await request('/api/turns', { method: 'POST', body: 'plain text' });
+    expect(rejected.status).toBe(415);
+    for (const response of [home, await request('/api/health'), rejected]) {
+      expect(response.headers.get('x-frame-options')).toBe('DENY');
       expect(response.headers.get('x-content-type-options')).toBe('nosniff');
       expect(response.headers.get('referrer-policy')).toBe('no-referrer');
     }
