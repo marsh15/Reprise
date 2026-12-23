@@ -1,8 +1,8 @@
-# Reprise v1.0.4
+# Reprise v1.1.0
 
 Reprise is a finished portfolio project for local use. It retrieves prior messages by date and topic, searches the web for fresh observations, and shows the publication and retrieval dates behind each citation. The demo uses labelled fictional records and opens without provider calls.
 
-## Unreleased
+## v1.1.0 changes
 
 - Recall understands more date phrases: spelled-out counts ("two days ago", "a week ago"), months ("a month ago", read as that calendar month), "last night", "this evening", "tonight" and ISO dates such as 2026-11-03.
 - An answer that groups citations, such as [1, 2], now shows its source labels. The citation check, the inline markers and the labels share one marker definition.
@@ -44,7 +44,7 @@ Reprise is a finished portfolio project for local use. It retrieves prior messag
 
 ## Verification
 
-See the [README](../README.md#verify) for the 19 December 2026 release checks and reproduction commands. Browser verification uses Chromium with an isolated demo database, and mock evaluations exercise the harness and orchestration. Prior provider results are documented separately. [Historical release report](history/2026-11-14-RELEASE.md) · [Evaluation guide](../evals/README.md)
+See the [README](../README.md#verify) for the 23 December 2026 release checks and reproduction commands. Browser verification uses Chromium with an isolated demo database, and mock evaluations exercise the harness and orchestration. Prior provider results are documented separately. [Historical release report](history/2026-11-14-RELEASE.md) · [Evaluation guide](../evals/README.md)
 
 ## Scope and limits
 
