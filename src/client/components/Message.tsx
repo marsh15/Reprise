@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, memo, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Components } from 'react-markdown';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -20,7 +20,8 @@ const MarkerFocus = createContext<{ active: number | null; railed: boolean; onMa
 const dateOptions: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' };
 const timeOptions: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
 
-export function Message({ message, running = false, onRecall, highlighted = false, showDate = true, showFailureReason = true }: { message: MessageDTO; running?: boolean; onRecall?: (item: RecallItem) => void; highlighted?: boolean; showDate?: boolean; showFailureReason?: boolean }) {
+// Memoized: each streamed token and each keystroke re-renders the thread, and re-parsing every earlier answer's Markdown is costly.
+export const Message = memo(function Message({ message, running = false, onRecall, highlighted = false, showDate = true, showFailureReason = true }: { message: MessageDTO; running?: boolean; onRecall?: (item: RecallItem) => void; highlighted?: boolean; showDate?: boolean; showFailureReason?: boolean }) {
   const user = message.role === 'user';
   const [active, setActive] = useState<number | null>(null);
   // Labels hang one by one only when this answer has just finished streaming; history loads still.
@@ -59,6 +60,7 @@ export function Message({ message, running = false, onRecall, highlighted = fals
     }, table: ({ children, node: _node, ...props }) => <div className="table-scroll" role="region" aria-label="Table" tabIndex={0}><table {...props}>{children}</table></div>, a: function Anchor({ href, children, node: _node, ...props }) {
         const { active, railed, onMarker } = useContext(MarkerFocus);
         const marker = href?.match(/^#citation-(\d+)$/);
+        if (!href) return <span>{children}</span>; // urlTransform removed an address Reprise will not open
         if (!marker) return <a {...props} href={href} target="_blank" rel="noopener noreferrer"><InsideLink.Provider value>{children}</InsideLink.Provider></a>;
         const n = Number(marker[1]);
         const observations = message.evidence?.sources.filter(source => source.n === n) ?? [];
@@ -78,10 +80,10 @@ export function Message({ message, running = false, onRecall, highlighted = fals
     {message.localDate && <time className="dateline tnum" dateTime={message.createdAt}>{showDate && <span>{date}</span>}<span>{time}</span></time>}
     <div className="message-main">
       {!user && !!message.recall?.length && <RecallRow items={message.recall} onNavigate={onRecall} />}
-      {!user && message.evidence && <ResearchStatus searches={message.evidence.searches} sources={message.evidence.sources} running={running && message.evidence.searches.some(s => s.status === 'error' && !s.error)} />}
+      {!user && message.evidence && <ResearchStatus searches={message.evidence.searches} sources={message.evidence.sources} running={running && message.evidence.searches.some(s => s.status === 'pending')} />}
       {user ? <div className="message-bubble"><p>{message.content}</p></div> : <div className="prose"><MarkerFocus.Provider value={focus}><Markdown remarkPlugins={[remarkGfm, citationMarkdown]} urlTransform={url => /^(https?:\/\/|#citation-\d+$)/i.test(url) ? url : ''} components={components}>{message.content}</Markdown></MarkerFocus.Provider></div>}
       {message.status !== 'complete' && <p className={`outcome ${message.status === 'interrupted' ? 'is-interrupted' : 'is-failed'}`}>{message.status === 'interrupted' ? <IconStop /> : <IconWarning />}<span>{message.status === 'interrupted' ? 'Stopped · This answer is incomplete.' : `Answer failed · ${failureReason ?? 'This answer is incomplete.'}`}</span></p>}
     </div>
     {!user && message.evidence && !running && <SourceLabels markers={citedMarkers(message.content)} sources={message.evidence.sources} citations={message.evidence.citations} searchIds={searchIds} active={active} onActive={setActive} fresh={fresh} />}
   </article>;
-}
+});

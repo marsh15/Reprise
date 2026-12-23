@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { demoCitationDetail, type CitationRecord, type SourceRecord } from '../../shared/research';
+import { citationMarkers } from '../../shared/markers';
 import { safeSourceUrl, sourceDateLabel } from '../sourceLabels';
 import { DemoTag, IconCheck, IconDash, IconWarning, Mark } from './Glyphs';
 
@@ -8,9 +9,7 @@ import { DemoTag, IconCheck, IconDash, IconWarning, Mark } from './Glyphs';
 const dateOnly: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' };
 const dateTime: Intl.DateTimeFormatOptions = { ...dateOnly, hour: 'numeric', minute: '2-digit' };
 
-export function citedMarkers(content: string) {
-  return [...new Set([...content.matchAll(/\[(\d+)\]/g)].map(match => Number(match[1])))];
-}
+export const citedMarkers = (content: string) => [...new Set(citationMarkers(content))];
 
 export function SourceLabels({ markers, sources, citations, searchIds, active, onActive, fresh = false }: {
   markers: number[]; sources: SourceRecord[]; citations: CitationRecord[]; searchIds: string[];

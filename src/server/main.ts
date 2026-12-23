@@ -24,7 +24,7 @@ async function main() {
   const store = openDatabase(config.REPRISE_DB_PATH);
   const repo = createRepo(store);
   const turns = createTurnService(repo, createRunTurn(createLlm(config), config, { now: clock.now }), clock, config.LLM_MODEL, log);
-  const apiListener = getRequestListener(createApp(config, clock, { repo, turns }).fetch);
+  const apiListener = getRequestListener(createApp(config, clock, { repo, turns }, log).fetch);
   const httpServer = createServer();
   // Runs before Hono and Vite so neither can be reached by a rejected request.
   const admitted = createGuard(config.PORT);
@@ -50,7 +50,7 @@ async function main() {
   } else {
     const { createServer: createViteServer } = await import('vite');
     vite = await createViteServer({
-      server: { middlewareMode: true, hmr: { server: httpServer } },
+      server: { middlewareMode: true, ws: { server: httpServer } },
       appType: 'spa',
     });
     httpServer.on('request', (req, res) => {

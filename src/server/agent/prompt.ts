@@ -60,6 +60,7 @@ When tools fail
 
 export function assembleMessages(messages: MessageDTO[], userText: string, context: string) {
   return [{ role: 'system' as const, content: SYSTEM_PROMPT },
-    ...messages.map(({ role, content }) => ({ role, content })),
+    // A failed attempt can be blank, and some compatible endpoints reject blank messages.
+    ...messages.filter(({ content }) => content.trim()).map(({ role, content }) => ({ role, content })),
     { role: 'user' as const, content: context + '\n\n<user_message>\n' + userText + '\n</user_message>' }];
 }

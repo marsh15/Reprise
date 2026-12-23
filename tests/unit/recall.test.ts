@@ -105,11 +105,11 @@ it('requests clarification when protected messages alone exceed the cap, leaving
   expect(packet.recalledTurns).toEqual([]); expect(repo.findTurnsByLocalDates([{ from: '2026-11-03', to: '2026-11-03' }])).toHaveLength(6);
 });
 it('fails closed with an unavailable note on database errors', () => {
-  const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+  const log = vi.fn();
   store.db.exec('DROP TABLE messages_fts');
-  const packet = read('Postgres hosting?');
+  const packet = recall(repo, { text: 'Postgres hosting?', conversationId: randomUUID(), now: new Date('2026-11-11T08:30:00Z'), tz: 'Asia/Kolkata' }, log);
   expect(packet.notes).toEqual(['memory unavailable this turn']); expect(packet.recalledTurns).toEqual([]);
-  expect(spy).toHaveBeenCalled(); spy.mockRestore();
+  expect(log).toHaveBeenCalledExactlyOnceWith('error', 'recall.failed', { conversationId: expect.any(String), error: 'ERR_SQLITE_ERROR' });
 });
 it('drops dates/meta words, keeps two-letter uppercase acronyms, caps and deduplicates safe FTS terms', () => {
   expect(topicTerms('What did I ask last Tuesday 3 November about AI DB AI?')).toEqual(['ai', 'db']);

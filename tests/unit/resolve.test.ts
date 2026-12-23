@@ -27,6 +27,18 @@ const cases: Case[] = [
   { text: '1 week ago', phrase: '1 week ago', kind: 'range', dates: [['2026-11-01', '2026-11-07']] },
   { text: '3 weeks ago', phrase: '3 weeks ago', kind: 'range', dates: [['2026-10-18', '2026-10-24']] },
   { text: '2 weeks ago', phrase: '2 weeks ago', kind: 'range', dates: [['2025-12-20', '2025-12-26']], now: '2026-01-06T12:00:00Z', tz: 'UTC' },
+  { text: 'two days ago', phrase: 'two days ago', kind: 'day', dates: [['2026-11-09', '2026-11-09']] },
+  { text: 'A week ago', phrase: 'A week ago', kind: 'range', dates: [['2026-11-01', '2026-11-07']] },
+  { text: 'three weeks ago', phrase: 'three weeks ago', kind: 'range', dates: [['2026-10-18', '2026-10-24']] },
+  { text: 'since two weeks ago', phrase: 'since two weeks ago', kind: 'since', dates: [['2026-10-25', '2026-11-11']] },
+  { text: 'a month ago', phrase: 'a month ago', kind: 'range', dates: [['2026-10-01', '2026-10-31']] },
+  { text: '3 months ago', phrase: '3 months ago', kind: 'range', dates: [['2026-08-01', '2026-08-31']] },
+  { text: 'one month ago', phrase: 'one month ago', kind: 'range', dates: [['2026-02-01', '2026-02-28']], now: '2026-03-31T12:00:00Z', tz: 'UTC' },
+  { text: 'last night', phrase: 'last night', kind: 'day', dates: [['2026-11-10', '2026-11-10']] },
+  { text: 'this evening', phrase: 'this evening', kind: 'day', dates: [['2026-11-11', '2026-11-11']] },
+  { text: 'tonight', phrase: 'tonight', kind: 'day', dates: [['2026-11-11', '2026-11-11']] },
+  { text: '2026-11-03', phrase: '2026-11-03', kind: 'day', dates: [['2026-11-03', '2026-11-03']] },
+  { text: 'since 2026-11-03', phrase: 'since 2026-11-03', kind: 'since', dates: [['2026-11-03', '2026-11-11']] },
   { text: 'on Monday', phrase: 'on Monday', kind: 'day', dates: [['2026-11-09', '2026-11-09']] },
   { text: 'on Wednesday', phrase: 'on Wednesday', kind: 'day', dates: [['2026-11-04', '2026-11-04']] },
   { text: 'on Thursday', phrase: 'on Thursday', kind: 'day', dates: [['2026-11-05', '2026-11-05']] },
@@ -83,6 +95,7 @@ describe('resolveDates', () => {
     'may I ask a question?', 'march forward', 'a second opinion',
     '3/11', '11/3/2026', '31 February 2026', 'February 30th 2024',
     '29 February 2025', '31 April 2026', 'no date here', 'Monday.com is a CRM', 'today.com has news',
+    '2026-02-30', '2026-13-01', 'build 1.2026-11-03', '2026-11-03-rc1', 'a few days ago',
   ])('ignores invalid or unsupported text: %s', (text) => {
     expect(resolveDates(text, new Date(defaultNow), defaultTz)).toEqual([]);
   });

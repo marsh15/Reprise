@@ -118,7 +118,7 @@ export function createRepo(store: Store) {
   function saveEvidence(id: string, evidence: Evidence) {
     const ownSearches = new Set(evidence.searches.map(search => search.id));
     for (const search of evidence.searches) sql(`INSERT INTO searches(id,message_id,round,query,freshness,started_at,duration_ms,status,error)
-      VALUES(?,?,?,?,?,?,?,?,?)`).run(search.id, id, search.round, search.query, search.freshness, search.startedAt, search.durationMs, search.status, search.error ?? null);
+      VALUES(?,?,?,?,?,?,?,?,?)`).run(search.id, id, search.round, search.query, search.freshness, search.startedAt, search.durationMs, search.status === 'pending' ? 'error' : search.status, search.error ?? null);
     for (const source of evidence.sources) if (ownSearches.has(source.searchId)) sql(`INSERT INTO sources(id,search_id,rank,url,title,excerpt,published_at,retrieved_at,fixture)
       VALUES(?,?,?,?,?,?,?,?,?)`).run(source.sourceId, source.searchId, source.rank, source.url, source.title, source.excerpt, source.publishedAt, source.retrievedAt, Number(source.fixture));
     for (const citation of evidence.citations) {

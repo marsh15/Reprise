@@ -10,6 +10,7 @@ import { createApp } from '../../src/server/app';
 import { fakeLlm } from '../helpers/fakeLlm';
 import { readEvents } from '../../src/client/api';
 import { conversationPageSchema } from '../../src/shared/types';
+import type { Log } from '../../src/server/log';
 import type { TurnEvent, TurnRequest } from '../../src/shared/types';
 
 const clock = createClock('2026-11-11T20:00:00Z');
@@ -177,7 +178,7 @@ it('recovers the identity of an orphaned user after a crash without making anoth
 });
 it('keeps a model refusal in the saved conversation and replays its reason', async () => {
   const failing = fakeLlm({ fail: 401 });
-  const logged: [string, string, Record<string, unknown>][] = [];
+  const logged: Parameters<Log>[] = [];
   turns = createTurnService(repo, createRunTurn(failing.llm, config), clock, config.LLM_MODEL, (...entry) => { logged.push(entry); });
   app = createApp(config, clock, { repo, turns });
   const request = input();
@@ -241,4 +242,28 @@ it.each(['complete', 'interrupted'] as const)('replays a lost retry acknowledgem
     expect(repo.getReply(user.id)?.status).toBe('complete');
     expect((await collect(await post(retry))).at(-1)?.type).toBe('turn.error');
   }
+});
+it('leaves blank failed attempts out of the next model request', async () => {
+  const failing = createTurnService(repo, createRunTurn(fakeLlm({ fail: true }).llm, config), clock, config.LLM_MODEL);
+  const failed = failing.prepare(input()); await failed.run(async () => {});
+  expect(repo.getConversationMessages(failed.conversationId)[1]).toMatchObject({ status: 'failed', content: '' });
+  await collect(await post({ ...input(), text: 'Next question', conversationId: failed.conversationId }));
+  const sent = fake.requests[0].body.messages as { role: string; content: string }[];
+  expect(sent.map(m => m.role)).toEqual(['system', 'user', 'user']);
+  expect(sent.every(m => m.content.trim())).toBe(true);
+});
+it('logs internal failures without message text', async () => {
+  const logged: Parameters<Log>[] = [];
+  const log: Log = (...entry) => { logged.push(entry); };
+  turns = createTurnService(repo, createRunTurn(fake.llm, config), clock, config.LLM_MODEL, log);
+  app = createApp(config, clock, { repo, turns }, log);
+  const prepared = turns.prepare({ ...input(), text: 'private words' });
+  store.db.exec("CREATE TRIGGER reject_assistant BEFORE INSERT ON messages WHEN new.role='assistant' BEGIN SELECT RAISE(ABORT,'forced'); END");
+  await prepared.run(async () => {});
+  expect(logged).toEqual([['error', 'turn.internal_error', expect.objectContaining({ conversationId: prepared.conversationId, error: 'ERR_SQLITE_ERROR' })]]);
+  store.db.exec('ALTER TABLE conversations RENAME TO hidden');
+  expect((await app.request('/api/conversations')).status).toBe(500);
+  expect(logged[1]).toEqual(['error', 'request.failed', { method: 'GET', path: '/api/conversations', error: 'ERR_SQLITE_ERROR' }]);
+  store.db.exec('ALTER TABLE hidden RENAME TO conversations');
+  expect(JSON.stringify(logged)).not.toContain('private words');
 });

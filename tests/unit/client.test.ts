@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { readEvents, sendTurn } from '../../src/client/api';
+import { deleteConversation, readEvents, sendTurn } from '../../src/client/api';
 import { chatReducer, initialState } from '../../src/client/state';
 import type { MessageDTO, TurnEvent } from '../../src/shared/types';
 const ids = { conversationId: '28c19009-e219-4219-a3fd-be6c58c97100', userMessageId: '28c19009-e219-4219-a3fd-be6c58c97101', assistantMessageId: '28c19009-e219-4219-a3fd-be6c58c97102', traceId: '28c19009-e219-4219-a3fd-be6c58c97103' };
@@ -104,4 +104,13 @@ it('reconciles the latest page after sending while retaining the number of older
   expect(refreshed.messages.map(message => message.seq)).toEqual(Array.from({ length: 80 }, (_, i) => i + 3));
   expect(refreshed.olderBefore).toBe(3);
   expect(chatReducer(latest, { type: 'page', page: page(43, 40, 43), mode: 'refresh' }).messages).toHaveLength(40);
+});
+
+it('treats a conversation that is already gone as deleted, and reports other failures', async () => {
+  const reply = (status: number) => Response.json({ error: { code: 'x', message: 'Refused', retryable: false } }, { status });
+  const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(reply(404)).mockResolvedValueOnce(reply(500));
+  try {
+    await expect(deleteConversation(ids.conversationId)).resolves.toBeUndefined();
+    await expect(deleteConversation(ids.conversationId)).rejects.toThrow('Refused');
+  } finally { fetchMock.mockRestore(); }
 });

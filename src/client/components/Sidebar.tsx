@@ -2,10 +2,11 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Conversation } from '../../shared/types';
 import { fixedOrigin } from '../floating';
 import { BrandMark, DemoTag, IconClose, IconMenu, IconMore, IconPlus, IconTrash } from './Glyphs';
-// Demo fixtures open every message with the same disclosure; the row already says "Demo", so the preview shows what follows it.
-const DEMO_PREFIX = /^\[Demo conversation[^\]]*\]\s*/;
 import { ThemeControl } from './ThemeControl';
 import { plainPreview } from '../plainPreview';
+
+// Demo fixtures open every message with the same disclosure; the row already says "Demo", so the preview shows what follows it.
+const DEMO_PREFIX = /^\[Demo conversation[^\]]*\]\s*/;
 
 const UNTITLED = 'Untitled conversation';
 
@@ -16,8 +17,7 @@ export function Sidebar({ conversations, selected, now, historyState = 'ready', 
   onSelect: (id: string) => void; onNew: () => void; onDelete: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [menu, setMenu] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
+  const [menu, setMenu] = useState<{ id: string; confirming: boolean } | null>(null);
   const menuPanel = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const confirmId = useId();
@@ -100,9 +100,8 @@ export function Sidebar({ conversations, selected, now, historyState = 'ready', 
     };
   }, [open, menu]);
 
-  useEffect(() => { if (!menu) setConfirming(false); }, [menu]);
   // Inline confirmation: Cancel takes focus first, so Enter cannot delete by accident.
-  useEffect(() => { if (confirming) cancel.current?.focus(); }, [confirming]);
+  useEffect(() => { if (menu?.confirming) cancel.current?.focus(); }, [menu]);
   // The menu is fixed-positioned from its button so the scrolling history list cannot clip it.
   useLayoutEffect(() => {
     const panel = menuPanel.current; const anchor = menuTrigger.current;
@@ -113,7 +112,7 @@ export function Sidebar({ conversations, selected, now, historyState = 'ready', 
     const left = Math.min(Math.max(rect.right - width, 8), window.innerWidth - 8 - width);
     const top = rect.bottom + 4 + height > window.innerHeight - 8 ? Math.max(8, rect.top - 4 - height) : rect.bottom + 4;
     panel.style.left = `${left - origin.x}px`; panel.style.top = `${top - origin.y}px`;
-  }, [menu, confirming]);
+  }, [menu]);
 
   const today = localDay(now ?? new Date().toISOString());
   const groups = ['Today', 'Yesterday', 'Previous 7 days', 'Earlier'].map(label => ({ label,
@@ -137,20 +136,20 @@ export function Sidebar({ conversations, selected, now, historyState = 'ready', 
       <button type="button" className="btn btn-secondary new-chat" onClick={() => { onNew(); if (open) closeDrawer(); else setMenu(null); }}><IconPlus />New conversation</button>
       <nav aria-label="Conversation history" onScroll={() => { if (menu) setMenu(null); }}>{conversations.length === 0 && <p className="nav-state" role={historyState === 'loading' ? 'status' : undefined}>{historyState === 'loading' ? 'Loading conversations…' : historyState === 'unavailable' ? 'Conversation history unavailable.' : 'No conversations yet.'}</p>}{groups.filter(group => group.items.length).map(group => <section key={group.label} aria-label={group.label}>
         <h2>{group.label}</h2>
-        {group.items.map(conversation => <div className="conversation" key={conversation.id} data-selected={selected === conversation.id ? '' : undefined} ref={menu === conversation.id ? menuContainer : undefined}>
+        {group.items.map(conversation => <div className="conversation" key={conversation.id} data-selected={selected === conversation.id ? '' : undefined} ref={menu?.id === conversation.id ? menuContainer : undefined}>
           <button type="button" className="conversation-open" aria-current={selected === conversation.id ? 'page' : undefined} onClick={() => { onSelect(conversation.id); if (open) closeDrawer(); else setMenu(null); }}>
             <strong>{conversation.title || UNTITLED}</strong>
             <span>{conversation.origin === 'fixture' ? 'Demo · ' : ''}{plainPreview(conversation.origin === 'fixture' ? conversation.preview.replace(DEMO_PREFIX, '') : conversation.preview)}</span>
           </button>
-          <button type="button" ref={menu === conversation.id ? menuTrigger : undefined} className="options" aria-label={`Options for ${conversation.title || UNTITLED}`} aria-expanded={menu === conversation.id} onClick={() => setMenu(menu === conversation.id ? null : conversation.id)}><IconMore /></button>
-          {menu === conversation.id && <div className="options-menu" ref={menuPanel} role="group" aria-label={`Delete ${conversation.title || UNTITLED}`} aria-describedby={confirming ? confirmId : undefined}>
-            {confirming ? <>
+          <button type="button" ref={menu?.id === conversation.id ? menuTrigger : undefined} className="options" aria-label={`Options for ${conversation.title || UNTITLED}`} aria-expanded={menu?.id === conversation.id} onClick={() => setMenu(menu?.id === conversation.id ? null : { id: conversation.id, confirming: false })}><IconMore /></button>
+          {menu?.id === conversation.id && <div className="options-menu" ref={menuPanel} role="group" aria-label={`Delete ${conversation.title || UNTITLED}`} aria-describedby={menu.confirming ? confirmId : undefined}>
+            {menu.confirming ? <>
               <p id={confirmId}>Delete conversation and its sources? This can't be undone.</p>
               <div className="confirm-actions">
                 <button type="button" ref={cancel} className="btn btn-secondary btn-sm" onClick={() => { setMenu(null); menuTrigger.current?.focus(); }}>Cancel</button>
                 <button type="button" className="btn btn-destructive btn-sm" onClick={() => { const id = conversation.id; menuTrigger.current?.focus(); setMenu(null); onDelete(id); }}>Delete</button>
               </div>
-            </> : <button type="button" className="menu-item" onClick={() => setConfirming(true)}><IconTrash />Delete conversation</button>}
+            </> : <button type="button" className="menu-item" onClick={() => setMenu({ id: conversation.id, confirming: true })}><IconTrash />Delete conversation</button>}
           </div>}
         </div>)}
       </section>)}</nav>

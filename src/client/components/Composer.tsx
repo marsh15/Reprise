@@ -13,7 +13,7 @@ export function Composer({ busy, disabled, text, onTextChange, onSend, onStop }:
     input.style.height = `${input.scrollHeight}px`; // CSS max-height (--composer-max-height) caps it and the field scrolls
   }, [text]);
   useEffect(() => {
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && busy && !event.defaultPrevented) onStop(); };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && busy && !event.defaultPrevented && !event.isComposing) onStop(); };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
   }, [busy, onStop]);
@@ -25,7 +25,8 @@ export function Composer({ busy, disabled, text, onTextChange, onSend, onStop }:
     <div className="composer-field">
       <textarea ref={textarea} aria-label="Message" aria-describedby={hintId} placeholder="Message Reprise…" value={text} maxLength={MAX_LENGTH} rows={1}
         onChange={event => onTextChange(event.target.value)} onKeyDown={event => {
-          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); submit(); }
+          // keyCode 229: Safari ends the composition before this Enter, so isComposing is already false.
+          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); submit(); }
         }} />
       {busy
         ? <button type="button" className="composer-stop" onClick={onStop}><IconStop /><span>Stop</span></button>

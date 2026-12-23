@@ -3,7 +3,7 @@ import type { Repo } from '../db/repo';
 import { resolveDates, type DateCandidate } from '../time/resolve';
 import { topicTerms, ftsQuery } from './stopwords';
 import { boundRecallPacket, clipHistoricalText } from './context';
-import { createLogger } from '../log';
+import { errorCode, type Log } from '../log';
 
 type Input = { text: string; conversationId: string; now: Date; tz: string; userMessageId?: string };
 type StoredTurn = ReturnType<Repo['turn']>;
@@ -20,7 +20,7 @@ function recalled(turn: StoredTurn, sources: RecalledTurn['sources'], reason: Re
     assistantMessage: turn.assistant ? { id: turn.assistant.id, content: clipHistoricalText(turn.assistant.content, 4000), status: turn.assistant.status } : null,
     sources, reason };
 }
-export function recall(repo: Repo, input: Input): RecallPacket {
+export function recall(repo: Repo, input: Input, log: Log = () => {}): RecallPacket {
   const packet: RecallPacket = { nowLocal: new Intl.DateTimeFormat('en-GB', { timeZone: input.tz, dateStyle: 'full', timeStyle: 'long' }).format(input.now) + ` (${input.tz})`,
     historyStart: null, resolutions: [], recalledTurns: [], index: [], currentConversation: [], carriedSources: [], notes: [], clarification: null };
   try {
@@ -93,8 +93,8 @@ export function recall(repo: Repo, input: Input): RecallPacket {
     packet.historyStart = repo.historyStart();
     packet.carriedSources = repo.carriedSources(packet.currentConversation);
     return boundRecallPacket(packet, input.text);
-  } catch {
-    createLogger({ now: () => input.now, isOverridden: () => false }, 'error')('error', 'recall.failed', { conversationId: input.conversationId });
+  } catch (error) {
+    log('error', 'recall.failed', { conversationId: input.conversationId, error: errorCode(error) });
     // Do not expose partially assembled memory after retrieval failure.
     return { ...packet, historyStart: null, resolutions: [], recalledTurns: [], index: [], currentConversation: [], carriedSources: [], notes: ['memory unavailable this turn'] };
   }
