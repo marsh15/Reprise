@@ -55,7 +55,7 @@ it('does not sum parallel durations as elapsed research time', () => {
 });
 it('keeps evidence across answer.reset and reconciles research events', () => {
   let state: ChatState = { ...initialState, assistantId: message.id, messages: [{ ...message, content: 'Draft', evidence: undefined }], busy: true };
-  state = chatReducer(state, { type: 'event', event: { type: 'search.started', searches: [{ ...search, status: 'error', durationMs: 0 }] } });
+  state = chatReducer(state, { type: 'event', event: { type: 'search.started', searches: [{ ...search, status: 'pending', durationMs: 0 }] } });
   state = chatReducer(state, { type: 'event', event: { type: 'search.finished', search, sources: [source] } });
   state = chatReducer(state, { type: 'event', event: { type: 'answer.reset' } });
   expect(state.messages[0].content).toBe(''); expect(state.messages[0].evidence?.sources).toEqual([source]);
@@ -92,7 +92,7 @@ it.each(['auth', 'quota'])('keeps %s failures visible in the collapsed research 
   expect(html.split('</summary>')[0]).toContain(error === 'auth' ? 'Search unavailable (authentication)' : 'Search unavailable (quota)');
 });
 it('keeps active research feedback bounded while retaining the full query list after completion', () => {
-  const searches = Array.from({ length: 5 }, (_, index) => ({ ...search, id: randomUUID(), status: 'error' as const, query: `${index} ${'long '.repeat(50)}` }));
+  const searches = Array.from({ length: 5 }, (_, index) => ({ ...search, id: randomUUID(), status: 'pending' as const, query: `${index} ${'long '.repeat(50)}` }));
   const running = renderToStaticMarkup(createElement(ResearchStatus, { searches, sources: [], running: true }));
   expect(running).toContain('+3 more'); expect(running.length).toBeLessThan(450);
   const done = renderToStaticMarkup(createElement(ResearchStatus, { searches: searches.map(item => ({ ...item, status: 'empty' as const })), sources: [], running: false }));
@@ -103,4 +103,16 @@ it('gives the source card a safe link and group semantics for touch and keyboard
   expect(html).toContain('role="group" aria-label="Source 1 details"');
   expect(html).toContain('<strong><a href="https://example.com/pricing" target="_blank" rel="noopener noreferrer">Price evidence</a></strong>');
   expect(html).not.toContain('role="tooltip"');
+});
+it('hangs a source label for every observation in a grouped marker', () => {
+  const second = { ...source, sourceId: randomUUID(), n: 2, title: 'Second observation' };
+  const html = renderToStaticMarkup(createElement(Message, { message: { ...message, content: 'Both agree [1, 2].', evidence: {
+    searches: [search], sources: [source, second],
+    citations: [source, second].map(({ n, sourceId }) => ({ marker: n, sourceId, state: 'unchecked' as const, detail: null })),
+  } } }));
+  expect(html).toContain('data-marker="1"'); expect(html).toContain('data-marker="2"');
+});
+it.each(['[mail](mailto:a@example.com)', '[local](/settings)', 'Note[^1]\n\n[^1]: Detail'])('renders a link it will not open as plain text: %s', content => {
+  const html = renderToStaticMarkup(createElement(Message, { message: { ...message, content, evidence: undefined } }));
+  expect(html).not.toContain('<a ');
 });

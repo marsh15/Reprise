@@ -59,11 +59,8 @@ export function createRunTurn(llm: Llm, config: Config, options: {
           if (toolsAllowed && researchSignal.aborted && !signal.aborted) {
             text = ''; stats.ttftMs = null; stats.usageComplete = false;
             await emit({ type: 'answer.reset' });
-            // A truncated model step has no complete tool-call message to replay.
-            context.push({ role: 'system', content: FINAL_NOTE });
-            await modelStep({ llm, config, messages: [...context, ...(registry.sources.length ? [{ role: 'system' as const, content: sourceIndex(registry.sources, historicalIds) }] : [])], signal: finalModelSignal(), toolsAllowed: false, emit, stats, started,
-              onText: draft => { text = draft; }, onReset: () => { text = ''; } });
-            break;
+            // A truncated step has no complete tool call to replay. The deadline has passed, so the next round is the answer-only step.
+            continue;
           }
           throw error;
         }

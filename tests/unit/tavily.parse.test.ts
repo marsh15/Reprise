@@ -17,9 +17,9 @@ it('maps freshness and preserves missing metadata as null', async () => {
   expect((await createSearchWeb('key', fetcher)({ ...request, freshness: 'week' }, signal())).results[0]).toMatchObject({ title: null, publishedAt: null });
   expect(JSON.parse(String(fetcher.mock.calls[0][1]!.body)).time_range).toBe('week');
 });
-it.each([401, 403, 429, 432, 400])('does not retry HTTP %i', async status => {
+it.each([401, 403, 429, 432, 433, 400])('does not retry HTTP %i', async status => {
   const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}', { status }));
-  expect(await createSearchWeb('key', fetcher)(request, signal())).toMatchObject({ status: 'error', error: [401, 403].includes(status) ? 'auth' : [429, 432].includes(status) ? 'quota' : 'http' });
+  expect(await createSearchWeb('key', fetcher)(request, signal())).toMatchObject({ status: 'error', error: [401, 403].includes(status) ? 'auth' : [429, 432, 433].includes(status) ? 'quota' : 'http' });
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
 it.each([{}, { results: [{ url: 3 }] }])('rejects malformed response %j', async body => {

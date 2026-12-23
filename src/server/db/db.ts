@@ -20,7 +20,8 @@ export function openDatabase(path: string) {
         connection.exec('COMMIT');
         return result;
       } catch (error) {
-        connection.exec('ROLLBACK');
+        // SQLite may already have rolled back (disk full, for example); keep the original error.
+        if (connection.isTransaction) connection.exec('ROLLBACK');
         throw error;
       }
     }

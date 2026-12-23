@@ -17,8 +17,15 @@ export function App() {
   const [error, setError] = useState('');
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [clock, setClock] = useState<string | null>(null);
+  const latestRefresh = useRef(0);
   async function refresh() {
-    try { setConversations(await listConversations()); setHistoryLoaded(true); setError(''); } catch { setError('Could not load conversations. Please try again.'); }
+    // Refreshes overlap; an older reply must not bring back a deleted conversation.
+    const current = ++latestRefresh.current;
+    try {
+      const list = await listConversations();
+      if (current !== latestRefresh.current) return;
+      setConversations(list); setHistoryLoaded(true); setError('');
+    } catch { if (current === latestRefresh.current) setError('Could not load conversations. Please try again.'); }
   }
   useEffect(() => {
     void refresh();

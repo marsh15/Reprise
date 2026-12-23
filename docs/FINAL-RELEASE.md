@@ -1,6 +1,18 @@
-# Reprise v1.0.4
+# Reprise v1.1.0
 
 Reprise is a finished portfolio project for local use. It retrieves prior messages by date and topic, searches the web for fresh observations, and shows the publication and retrieval dates behind each citation. The demo uses labelled fictional records and opens without provider calls.
+
+## v1.1.0 changes
+
+- Recall understands more date phrases: spelled-out counts ("two days ago", "a week ago"), months ("a month ago", read as that calendar month), "last night", "this evening", "tonight" and ISO dates such as 2026-11-03.
+- An answer that groups citations, such as [1, 2], now shows its source labels. The citation check, the inline markers and the labels share one marker definition.
+- Unsent text stays with its conversation when you open another one. It is kept in memory until the page closes.
+- Deleting a conversation that is already gone succeeds, and an older list refresh can no longer bring a deleted conversation back.
+- Blank failed attempts are left out of the next model request, because some compatible endpoints reject blank messages.
+- Internal failures are logged as `request.failed`, `turn.internal_error` and `recall.failed`, with an error code and no message text. A database error is no longer hidden by a failed rollback.
+- Tavily's pay-as-you-go limit (HTTP 433) is reported as a quota problem. Links with an address Reprise will not open render as text. Enter no longer sends while Safari confirms an input-method composition.
+- Earlier answers are not rendered again for each streamed token or keystroke.
+- A search in progress has its own `pending` status. Conversation loading is one state instead of three flags, the sidebar menu is one state instead of two, and the answer-only step after the research deadline has one code path.
 
 ## v1.0.4 fixes
 
@@ -32,7 +44,7 @@ Reprise is a finished portfolio project for local use. It retrieves prior messag
 
 ## Verification
 
-See the [README](../README.md#verify) for the 19 December 2026 release checks and reproduction commands. Browser verification uses Chromium with an isolated demo database, and mock evaluations exercise the harness and orchestration. Prior provider results are documented separately. [Historical release report](history/2026-11-14-RELEASE.md) · [Evaluation guide](../evals/README.md)
+See the [README](../README.md#verify) for the 23 December 2026 release checks and reproduction commands. Browser verification uses Chromium with an isolated demo database, and mock evaluations exercise the harness and orchestration. Prior provider results are documented separately. [Historical release report](history/2026-11-14-RELEASE.md) · [Evaluation guide](../evals/README.md)
 
 ## Scope and limits
 

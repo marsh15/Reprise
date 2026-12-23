@@ -2,7 +2,7 @@
 
 Reprise is a local research chat that recalls past conversations and checks current web evidence. It resolves dates such as “last Tuesday” in your timezone, then uses SQLite full-text search and local dates to find the original messages. Fresh search results and earlier sources appear as separately dated observations.
 
-**Status:** Complete at v1.0.4. No active maintenance planned.
+**Status:** Complete at v1.1.0. No active maintenance planned.
 
 [Quickstart](#quickstart) · [Try the demo](#try-the-demo) · [Architecture](#architecture) · [Verification](#verify) · [Privacy and limits](#privacy-and-limits)
 
@@ -115,7 +115,7 @@ npm run eval -- --mock --only R1,R2,R3
 
 These checks run offline and use deterministic model and search fixtures. Mock results measure the harness and orchestration. CI runs the same checks on Node 24 and 26. [CI workflow](.github/workflows/verify.yml)
 
-The 19 December 2026 v1.0.4 check passed type checking, all 813 tests across 50 files, the production build and server smoke, all 23 mock scenarios, and the three targeted recall scenarios on Node 26.10.0. The production dependency audit reported zero vulnerabilities.
+The 23 December 2026 v1.1.0 check passed type checking, all 839 tests across 50 files, the production build and server smoke, all 23 mock scenarios, and the three targeted recall scenarios on Node 26.10.0. The production dependency audit reported zero vulnerabilities.
 
 For provider checks, use the following commands with valid credentials. They consume provider credits.
 

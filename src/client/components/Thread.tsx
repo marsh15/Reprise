@@ -17,15 +17,18 @@ const startingPoints = [
   { text: 'What did we talk about yesterday?', kind: 'historical' as const },
 ];
 
+// Unsent text per conversation, so opening another conversation does not discard it. Memory only: it ends with the page.
+const drafts = new Map<string | null, string>();
+
 export function Thread({ conversationId, title = null, origin, onCreated, onChange, historyEmpty = false, target, onRecall, onTargetHandled }: { conversationId: string | null; title?: string | null; origin?: Conversation['origin']; onCreated: (id: string) => void; onChange: () => void; historyEmpty?: boolean; target: RecallItem | null; onRecall: (item: RecallItem) => void; onTargetHandled: () => void }) {
   const [state, dispatch] = useReducer(chatReducer, initialState);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(() => drafts.get(conversationId) ?? '');
   const [navigationError, setNavigationError] = useState<string | null>(null);
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [loading, setLoading] = useState(Boolean(conversationId));
-  const [loadError, setLoadError] = useState(false);
-  const [paging, setPaging] = useState(false);
+  // One value, because these exclude each other: opening, fetching older messages, failed to open, or ready.
+  const [history, setHistory] = useState<'loading' | 'paging' | 'failed' | 'ready'>(conversationId ? 'loading' : 'ready');
+  const loading = history === 'loading', paging = history === 'paging', loadError = history === 'failed';
   const following = useRef(true);
   const id = useRef(conversationId);
   const request = useRef<AbortController | null>(null);
@@ -43,8 +46,8 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
     const controller = new AbortController();
     historyRequest.current = controller;
     const older = position.before !== undefined;
-    if (older) setPaging(true);
-    else { setPaging(false); setLoading(true); setLoadError(false); }
+    setHistory(older ? 'paging' : 'loading');
+    let outcome: 'ready' | 'failed' = 'ready';
     setNavigationError(null);
     try {
       const page = await getConversation(id.current, position, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]));
@@ -61,11 +64,11 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
     } catch {
       if (historyRequest.current !== controller || controller.signal.aborted) return;
       if (older) setNavigationError('Could not load older messages. Try again.');
-      else if (!position.around) setLoadError(true);
+      else if (!position.around) outcome = 'failed';
     } finally {
       if (historyRequest.current === controller && !controller.signal.aborted) {
         historyRequest.current = null;
-        setPaging(false); setLoading(false);
+        setHistory(outcome);
       }
     }
   }
@@ -78,7 +81,10 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
       dispatch({ type: 'error', message: 'The last request was not acknowledged. Retry to recover your saved message.' });
     }
     if (conversationId) void load();
-    return () => { mounted.current = false; request.current?.abort(); historyRequest.current?.abort(); if (highlightTimer.current) clearTimeout(highlightTimer.current); };
+    return () => {
+      mounted.current = false; request.current?.abort(); historyRequest.current?.abort();
+      if (highlightTimer.current) clearTimeout(highlightTimer.current);
+    };
   }, []);
   useLayoutEffect(() => {
     const anchor = scrollAnchor.current;
@@ -107,6 +113,10 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
     }
     onTargetHandled();
   }, [target, loading, loadError, paging, state.busy, state.messages, onTargetHandled]);
+  function changeDraft(text: string) {
+    setDraft(text);
+    if (text) drafts.set(id.current, text); else drafts.delete(id.current);
+  }
   function clearPending(input: TurnRequest) {
     unacknowledged.current = null;
     clearPendingTurn(input);
@@ -126,7 +136,12 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
         if (!mounted.current || request.current !== controller) return;
         if (event.type === 'turn.started') {
           clearPending(input);
-          id.current = event.conversationId; onCreated(event.conversationId);
+          if (id.current !== event.conversationId) {
+            // Text typed while the conversation was being created belongs to it, not to the next new one.
+            const typed = drafts.get(id.current) ?? '';
+            changeDraft(''); id.current = event.conversationId; changeDraft(typed);
+          }
+          onCreated(event.conversationId);
         }
         dispatch({ type: 'event', event });
       });
@@ -135,7 +150,7 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
         rejected = error instanceof ApiError && !error.retryable;
         if (rejected) {
           clearPending(input);
-          if (!input.retryOfUserMessageId) setDraft(current => current || input.text);
+          if (!input.retryOfUserMessageId) changeDraft(drafts.get(id.current) || input.text);
         }
         dispatch({ type: rejected ? 'rejected' : 'error', message: controller.signal.aborted ? 'Answer interrupted. Retry your saved message.' : error instanceof Error ? error.message : 'Connection lost. Retry your saved message.' });
       }
@@ -149,7 +164,7 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
           }
           catch {
             if (mounted.current) {
-              if (rejected) setLoadError(true);
+              if (rejected) setHistory('failed');
               else setNavigationError('Could not refresh this conversation. Reopen it from the conversation list to load saved messages.');
             }
           }
@@ -169,7 +184,7 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
   const reply = lastUser && state.messages.findLast(message => message.replyTo === lastUser.id);
   const retryable = unacknowledged.current || lastUser && (!reply || reply.status !== 'complete');
   const active = state.messages.find(message => message.id === state.assistantId);
-  const searching = active?.evidence?.searches.some(search => search.status === 'error' && !search.error);
+  const searching = active?.evidence?.searches.some(search => search.status === 'pending');
   const status = !state.busy ? '' : !state.assistantId ? 'Sending…' : searching ? 'Researching…' : active?.content ? 'Writing answer…' : 'Thinking…';
   const empty = !loading && !loadError && state.messages.length === 0;
   // A user Stop that ended the reply reads as a warning, not an error. Failures and transport errors stay errors.
@@ -222,7 +237,7 @@ export function Thread({ conversationId, title = null, origin, onCreated, onChan
         <div ref={bottom} />
       </div>
     </div>
-    <Composer busy={state.busy} disabled={loading || loadError || paging || state.hasNewer || !state.busy && Boolean(request.current || unacknowledged.current)} text={draft} onTextChange={setDraft} onSend={send} onStop={stop} />
+    <Composer busy={state.busy} disabled={loading || loadError || paging || state.hasNewer || !state.busy && Boolean(request.current || unacknowledged.current)} text={draft} onTextChange={changeDraft} onSend={send} onStop={stop} />
   </main>;
 }
 

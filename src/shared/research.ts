@@ -20,7 +20,7 @@ export type SourceRecord = z.infer<typeof sourceSchema>;
 export const searchRecordSchema = z.object({
   id: z.uuid(), round: z.number().int(), query: z.string(), freshness: z.string(),
   startedAt: z.string(), durationMs: z.number().nonnegative(),
-  status: z.enum(['ok', 'empty', 'error', 'timeout', 'skipped_budget']), error: z.string().optional(),
+  status: z.enum(['pending', 'ok', 'empty', 'error', 'timeout', 'skipped_budget']), error: z.string().optional(),
 });
 export type SearchRecord = z.infer<typeof searchRecordSchema>;
 export const demoCitationDetail = 'Illustrative demo fixture; not live verification.';

@@ -117,3 +117,11 @@ it('keeps a failed answer\'s provider reason so it survives a reload', () => {
   const stopped = repo.insertAssistantTurn({ id: randomUUID(), user: second, text: 'partial', status: 'interrupted', error: 'cancelled', now, model: 'fake', stats });
   expect(stopped.failureReason).toBeUndefined();
 });
+
+it('reports the original failure when SQLite has already rolled the transaction back', () => {
+  const disk = openDatabase(':memory:');
+  try {
+    disk.db.exec("CREATE TRIGGER refuse BEFORE INSERT ON conversations BEGIN SELECT RAISE(ROLLBACK,'disk refused'); END");
+    expect(() => createRepo(disk).startConversation({ clientMessageId: randomUUID(), text: 'Hi', timezone: 'UTC', now: new Date() })).toThrow('disk refused');
+  } finally { disk.close(); }
+});

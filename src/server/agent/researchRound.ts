@@ -25,7 +25,7 @@ export async function researchRound(input: {
     const exhausted = index >= budget.maxQueriesPerRound || seen.size >= budget.maxQueriesPerTurn || signal.aborted;
     const error = exhausted ? 'budget_exceeded' : seen.has(key) ? 'duplicate' : undefined;
     const record: SearchRecord = { id: randomUUID(), round, ...request, startedAt: now().toISOString(), durationMs: 0,
-      status: error === 'budget_exceeded' ? 'skipped_budget' as const : 'error' as const, ...(error ? { error } : {}) };
+      status: !error ? 'pending' : error === 'budget_exceeded' ? 'skipped_budget' : 'error', ...(error ? { error } : {}) };
     searches.push(record);
     if (!error) seen.add(key);
     return { call, request, record, error };

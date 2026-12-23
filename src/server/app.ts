@@ -7,13 +7,14 @@ import type { Repo } from './db/repo';
 import { TurnError, type TurnService } from './turns/service';
 import type { Config } from './config';
 import type { Clock } from './clock';
+import { errorCode, type Log } from './log';
 
 const historyQuery = z.object({
   before: z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.int().positive()).optional(),
   around: z.uuid().optional(),
 }).refine(query => query.before === undefined || query.around === undefined);
 
-export function createApp(config: Config, clock: Clock, services?: { repo: Repo; turns: TurnService }) {
+export function createApp(config: Config, clock: Clock, services?: { repo: Repo; turns: TurnService }, log: Log = () => {}) {
   const app = new Hono();
 
   app.get('/api/health', (c) => c.json({
@@ -86,9 +87,8 @@ export function createApp(config: Config, clock: Clock, services?: { repo: Repo;
   }, 404));
   app.onError((error, c) => {
     if (error instanceof TurnError) return c.json({ error: { code: error.code, message: error.message, retryable: error.retryable } }, error.status);
-    return c.json({
-    error: { code: 'internal', message: 'An internal error occurred.', retryable: true },
-  }, 500);
+    log('error', 'request.failed', { method: c.req.method, path: c.req.path, error: errorCode(error) });
+    return c.json({ error: { code: 'internal', message: 'An internal error occurred.', retryable: true } }, 500);
   });
   return app;
 }

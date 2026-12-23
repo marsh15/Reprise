@@ -16,7 +16,9 @@ const months = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 
 const monthPattern = months.map(month => month.slice(0, 3) + (month.length > 3 ? `(?:${month.slice(3)})?` : '')).join('|');
 const weekdayPattern = weekdays.join('|');
 const namedDate = `(?:\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${monthPattern})|(?:${monthPattern})\\s+\\d{1,2}(?:st|nd|rd|th)?)(?:,?\\s+\\d{4})?`;
-const relative = `(?:day before yesterday|earlier today|this (?:morning|afternoon)|today|yesterday|\\d+\\s+(?:days?|weeks?) ago|(?:this|last) (?:week|month)|(?:last\\s+|on\\s+)?(?:${weekdayPattern})|${namedDate})`;
+const isoDate = '(?<![\\w./-])\\d{4}-\\d{2}-\\d{2}(?![\\w/-])';
+const counts = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const relative = `(?:day before yesterday|earlier today|this (?:morning|afternoon|evening)|today|tonight|yesterday|last night|(?:\\d+|an?|${counts.join('|')})\\s+(?:days?|weeks?|months?) ago|${isoDate}|(?:this|last) (?:week|month)|(?:last\\s+|on\\s+)?(?:${weekdayPattern})|${namedDate})`;
 const pattern = new RegExp(`\\b(?:last time (?:we talked|we discussed|I asked)|since we (?:last )?(?:talked|discussed|spoke)|(?:since\\s+)?${relative})\\b`, 'gi');
 const dateKey = (date: Date) => format(date, 'yyyy-MM-dd');
 function candidate(from: Date, to = from): DateCandidate {
@@ -40,15 +42,19 @@ export function resolveDates(text: string, now: Date, tz: string): DateResolutio
     if (since) value = value.slice(6);
     let kind: DateResolution['kind'] = since ? 'since' : 'day';
     let candidates: DateCandidate[] = [];
-    if (/^(today|earlier today|this morning|this afternoon)$/.test(value)) candidates = [candidate(today)];
-    else if (value === 'yesterday') candidates = [candidate(addDays(today, -1))];
+    if (/^(today|earlier today|this morning|this afternoon|this evening|tonight)$/.test(value)) candidates = [candidate(today)];
+    else if (value === 'yesterday' || value === 'last night') candidates = [candidate(addDays(today, -1))];
     else if (value === 'day before yesterday') candidates = [candidate(addDays(today, -2))];
-    else if (/^\d+ /.test(value) && / ago$/.test(value)) {
-      const count = Number.parseInt(value, 10);
-      if (count > 365000) continue;
+    else if (/ ago$/.test(value)) {
+      const amount = value.split(/\s/)[0];
+      const count = /^an?$/.test(amount) ? 1 : counts.indexOf(amount) + 1 || Number.parseInt(amount, 10);
+      if (count > (value.includes('month') ? 12000 : 365000)) continue;
       if (value.includes('week')) {
         const middle = addDays(today, -7 * count);
         candidates = [candidate(addDays(middle, -3), addDays(middle, 3))]; kind = since ? 'since' : 'range';
+      } else if (value.includes('month')) {
+        const month = subMonths(today, count);
+        candidates = [candidate(startOfMonth(month), endOfMonth(month))]; kind = since ? 'since' : 'range';
       } else candidates = [candidate(addDays(today, -count))];
     } else if (/^(this|last) (week|month)$/.test(value)) {
       const last = value.startsWith('last');
@@ -69,6 +75,11 @@ export function resolveDates(text: string, now: Date, tz: string): DateResolutio
       const past = addDays(today, -distance);
       candidates = [candidate(past)];
       if (value.startsWith('last ')) candidates.push(candidate(addDays(past, -7)));
+    } else if (/^\d{4}-/.test(value)) {
+      const [year, month, day] = value.split('-').map(Number);
+      const date = new TZDate(year, month - 1, day, 12, 0, 0, tz);
+      if (dateKey(date) !== value) continue;
+      candidates = [candidate(date)];
     } else {
       const parts = value.replace(/(\d)(st|nd|rd|th)\b/g, '$1').replace(',', '').split(/\s+/);
       const monthIndex = months.findIndex(month => month.slice(0, 3) === parts.find(part => /^[a-z]/.test(part))?.slice(0, 3));

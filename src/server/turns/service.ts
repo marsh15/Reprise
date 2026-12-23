@@ -6,12 +6,11 @@ import { recall } from '../memory/recall';
 import { recallItems } from '../../shared/memory';
 import { failureMessage } from '../../shared/failure';
 import type { RunTurn } from '../agent/runTurn';
+import { errorCode, type Log } from '../log';
 
 export class TurnError extends Error {
   constructor(public code: string, message: string, public status: 404 | 409, public retryable = false) { super(message); }
 }
-
-type Log = (level: 'warn', event: string, fields: Record<string, unknown>) => void;
 
 export function createTurnService(repo: Repo, runTurn: RunTurn, clock: Clock, model: string, log: Log = () => {}) {
   const active = new Map<string, { controller: AbortController; done: Promise<void>; clientMessageId: string }>();
@@ -72,7 +71,7 @@ export function createTurnService(repo: Repo, runTurn: RunTurn, clock: Clock, mo
         };
         try {
           await send({ type: 'turn.started', conversationId: user.conversationId, userMessageId: user.id, assistantMessageId, traceId });
-          const packet = recall(repo, { text: user.content, conversationId: user.conversationId, userMessageId: user.id, now: clock.now(), tz: input.timezone });
+          const packet = recall(repo, { text: user.content, conversationId: user.conversationId, userMessageId: user.id, now: clock.now(), tz: input.timezone }, log);
           const items = recallItems(packet);
           await send({ type: 'recall', items, resolutions: packet.resolutions });
           const result = await runTurn({ packet, userText: user.content, signal: controller.signal, emit: send });
@@ -88,7 +87,8 @@ export function createTurnService(repo: Repo, runTurn: RunTurn, clock: Clock, mo
               message: result.status === 'interrupted' ? 'Answer stopped.' : failureMessage(result.error), retryable: true };
           if (result.status === 'failed') log('warn', 'turn.failed', { conversationId: user.conversationId, traceId, error: result.error ?? 'unknown', latencyMs: result.stats.latencyMs });
           await emit(terminal);
-        } catch {
+        } catch (error) {
+          log('error', 'turn.internal_error', { conversationId: user.conversationId, traceId, error: errorCode(error) });
           try { await emit({ type: 'turn.error', code: 'internal', message: 'Could not save the answer. Your message is saved; retry it.', retryable: true }); } catch { /* Disconnected client. */ }
         } finally {
           active.delete(user.conversationId);

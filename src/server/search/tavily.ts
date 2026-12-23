@@ -27,7 +27,7 @@ export function createSearchWeb(apiKey: string, fetcher: typeof fetch = fetch): 
         if (!response.ok) {
           await response.body?.cancel();
           if (response.status >= 500 && attempt === 0) { await delay(300, undefined, { signal }); continue; }
-          return outcome('error', [401, 403].includes(response.status) ? 'auth' : [429, 432].includes(response.status) ? 'quota' : 'http');
+          return outcome('error', [401, 403].includes(response.status) ? 'auth' : [429, 432, 433].includes(response.status) ? 'quota' : 'http');
         }
         let payload: unknown;
         try { payload = await response.json(); } catch { signal.throwIfAborted(); return outcome('error', 'malformed_response'); }

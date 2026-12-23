@@ -1,10 +1,8 @@
 import type { CitationRecord } from '../../shared/research';
+import { MARKERS, citationMarkers } from '../../shared/markers';
 import type { CitationSource } from './sourceRegistry';
+export { citationMarkers };
 
-export const MARKERS = /\[(\d{1,3}(?:\s*,\s*\d{1,3})*)\]/g;
-export function citationMarkers(text: string): number[] {
-  return [...text.matchAll(MARKERS)].flatMap(match => match[1].split(',').map(Number));
-}
 const month = '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)';
 const version = /v?(\d+(?:\.\d+){2,})(-[a-z0-9]+(?:[.-][a-z0-9]+)*)?/i;
 const number = String.raw`\d[\d,]*(?:\.\d+)?`;

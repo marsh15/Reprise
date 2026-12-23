@@ -21,7 +21,11 @@ export async function getConversation(id: string, position: HistoryPosition = {}
   const url = `/api/conversations/${id}${query.size ? '?' + query : ''}`;
   return conversationPageSchema.parse(await (await checked(await fetch(url, { signal }))).json());
 }
-export const deleteConversation = async (id: string) => { await checked(await fetch(`/api/conversations/${id}`, { method: 'DELETE' })); };
+// 404 means it is already gone (deleted in another tab, or the reply to an earlier delete was lost).
+export const deleteConversation = async (id: string) => {
+  const response = await fetch(`/api/conversations/${id}`, { method: 'DELETE' });
+  if (response.status !== 404) await checked(response);
+};
 export const cancelTurn = async (id: string) => {
   const response = await fetch(`/api/conversations/${id}/cancel`, { method: 'POST' });
   if (response.status !== 404) await checked(response);

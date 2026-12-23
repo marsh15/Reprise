@@ -29,7 +29,7 @@ const turns = createTurnService(repo, input => {
   } })(input);
 }, clock, 'scripted-browser-only');
 const server = createServer();
-const vite = await createViteServer({ server: { middlewareMode: true, hmr: { server } }, appType: 'spa' });
+const vite = await createViteServer({ server: { middlewareMode: true, ws: { server } }, appType: 'spa' });
 const api = getRequestListener(createApp(config, clock, { repo, turns }).fetch);
 const admitted = createGuard(5173);
 server.on('request', (req, res) => { if (!admitted(req, res)) return; if (req.url?.startsWith('/api/')) void api(req, res); else vite.middlewares(req, res); });

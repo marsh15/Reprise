@@ -4,6 +4,7 @@ import { DemoTag, IconCheck, IconChevron, IconWarning, Mark } from './Glyphs';
 
 function statusLabel(status: SearchRecord['status']) {
   switch (status) {
+    case 'pending': return 'Not finished';
     case 'ok': return <><IconCheck /><span className="visually-hidden">Results found</span></>;
     case 'empty': return 'No results';
     case 'error': return 'Failed';
@@ -14,7 +15,7 @@ function statusLabel(status: SearchRecord['status']) {
 
 export function ResearchStatus({ searches, sources, running }: { searches: SearchRecord[]; sources: SourceRecord[]; running: boolean }) {
   if (!searches.length) return null;
-  const pending = searches.filter(search => search.status === 'error' && !search.error);
+  const pending = searches.filter(search => search.status === 'pending');
   const visibleQueries = (pending.length ? pending : searches).slice(0, 2);
   if (running) return <div className="research-running" role="status" aria-live="polite">
     <span className="spinner" aria-hidden="true" />
