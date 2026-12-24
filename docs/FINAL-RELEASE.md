@@ -2,6 +2,19 @@
 
 Reprise is a finished portfolio project for local use. It retrieves prior messages by date and topic, searches the web for fresh observations, and shows the publication and retrieval dates behind each citation. The demo uses labelled fictional records and opens without provider calls.
 
+## Unreleased fixes (after v1.1.0)
+
+- An answer that is already being written is no longer erased and generated again when the 25-second research deadline passes. The deadline still ends searching, and still applies if the model turns to another search.
+- Retrieval dates in answers use your timezone, matching the interface. Before, an answer written after midnight in India, or in the evening in the Americas, named the UTC day, and the citation check marked your correct local date as not found.
+- "Published" shows the day the provider stated in every timezone. It could show the day before or after.
+- Recall understands "the 3rd of November" and whole months after a preposition: "in October", "during October 2025", "since October". Years can be written "of 2025", "last year" or "this year". A year it cannot read, such as "in October two years ago", leaves the date unresolved instead of guessing. "1.5 weeks ago" is no longer read as five weeks ago.
+- An answer cut off by the model's length limit or stopped by a content filter says so, instead of "the model didn't respond".
+- A question about the world that names a period, such as "Which React version was released in October?", is no longer refused because of long unrelated chats from that period. Questions about the chats themselves, and named days, still ask you to narrow the request.
+- If the conversation you last had open no longer exists, Reprise opens a new one instead of an error that retrying cannot fix. Unsent text moves there.
+- The research summary says when searches failed or timed out, without being expanded.
+- Retrieval times next to an answer use the timezone in which the question was asked.
+- "More sources below" no longer stays under an answer whose sources are all visible.
+
 ## v1.1.0 changes
 
 - Recall understands more date phrases: spelled-out counts ("two days ago", "a week ago"), months ("a month ago", read as that calendar month), "last night", "this evening", "tonight" and ISO dates such as 2026-11-03.

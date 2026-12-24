@@ -12,7 +12,7 @@ import { BUDGET } from './budget';
 import { assembleMessages, buildContextBlock } from './prompt';
 import { createSourceRegistry, sourceIndex } from './sourceRegistry';
 import { checkCitations, citationMarkers, citationStatements, hasPrice } from './citations';
-import { modelStep } from './modelStep';
+import { EndedEarly, modelStep } from './modelStep';
 import { researchRound, type ResearchBudget } from './researchRound';
 
 export type Llm = Pick<OpenAI, 'chat'>;
@@ -33,7 +33,7 @@ export function createRunTurn(llm: Llm, config: Config, options: {
     const started = performance.now();
     const stats: TurnStats = { searches: 0, sources: 0, latencyMs: 0, ttftMs: null, inputTokens: 0, outputTokens: 0, usageComplete: true, modelCalls: 0, toolCalls: 0, invalidToolCalls: 0 };
     const initialSources = [...memory.recalledTurns.flatMap(t => t.sources), ...memory.carriedSources];
-    const registry = createSourceRegistry(initialSources.map(source => ({ ...source, excerpt: clipHistoricalText(source.excerpt, 600) })));
+    const registry = createSourceRegistry(initialSources.map(source => ({ ...source, excerpt: clipHistoricalText(source.excerpt, 600) })), memory.timezone);
     const historicalIds = new Set(initialSources.map(source => source.sourceId));
     const evidence: Evidence = { searches: [], sources: registry.sources, citations: [] };
     const seen = new Set<string>();
@@ -51,24 +51,30 @@ export function createRunTurn(llm: Llm, config: Config, options: {
         signal.throwIfAborted();
         const toolsAllowed = round <= budget.maxRounds && !researchSignal.aborted && seen.size < budget.maxQueriesPerTurn;
         if (!toolsAllowed) context.push({ role: 'system', content: FINAL_NOTE });
+        // The research deadline ends searching, not an answer the reader is already watching. A step that has started
+        // writing keeps the final-answer limit; if it turns to tools after all, the research deadline applies again.
+        let writing = false;
+        const outOfTime = new AbortController();
+        const endResearch = () => { if (toolsAllowed && researchSignal.aborted && !writing) outOfTime.abort(); };
+        researchSignal.addEventListener('abort', endResearch, { once: true });
         let calls;
         try {
-          calls = await modelStep({ llm, config, messages: [...context, ...(registry.sources.length ? [{ role: 'system' as const, content: sourceIndex(registry.sources, historicalIds) }] : [])], signal: toolsAllowed ? researchSignal : finalModelSignal(),
-            toolsAllowed, emit, stats, started, onText: draft => { text = draft; }, onReset: () => { text = ''; } });
+          calls = await modelStep({ llm, config, messages: [...context, ...(registry.sources.length ? [{ role: 'system' as const, content: sourceIndex(registry.sources, historicalIds, memory.timezone) }] : [])], signal: AbortSignal.any([outOfTime.signal, finalModelSignal()]),
+            toolsAllowed, emit, stats, started, onText: draft => { text = draft; writing = draft.trim() !== ''; }, onReset: () => { text = ''; writing = false; endResearch(); } });
         } catch (error) {
-          if (toolsAllowed && researchSignal.aborted && !signal.aborted) {
+          if (outOfTime.signal.aborted && !signal.aborted) {
             text = ''; stats.ttftMs = null; stats.usageComplete = false;
             await emit({ type: 'answer.reset' });
             // A truncated step has no complete tool call to replay. The deadline has passed, so the next round is the answer-only step.
             continue;
           }
           throw error;
-        }
+        } finally { researchSignal.removeEventListener('abort', endResearch); }
         if (!calls.length) break;
         stats.toolCalls = (stats.toolCalls ?? 0) + calls.length;
         context.push({ role: 'assistant', content: null, tool_calls: calls });
         const results = await researchRound({ calls, round, budget, seen, searches: evidence.searches,
-          registry, search, signal: researchSignal, emit, now, stats });
+          registry, search, signal: researchSignal, emit, now, timezone: memory.timezone, stats });
         context.push(...results);
       }
       const priorChecks = checkCitations(text, registry.entries);
@@ -80,7 +86,7 @@ export function createRunTurn(llm: Llm, config: Config, options: {
         try {
           // Buffer the revision so a rejected or timed-out attempt never replaces the visible draft.
           await modelStep({ llm, config, messages: [...context,
-            { role: 'assistant', content: text }, { role: 'system', content: sourceIndex(registry.sources, historicalIds) },
+            { role: 'assistant', content: text }, { role: 'system', content: sourceIndex(registry.sources, historicalIds, memory.timezone) },
             { role: 'system', content: CITATION_REVISION }], signal: researchSignal, toolsAllowed: false,
             emit: async () => {}, stats, started, onText: draft => { revised = draft; }, onReset: () => { revised = ''; } });
         } catch {
@@ -104,7 +110,7 @@ export function createRunTurn(llm: Llm, config: Config, options: {
       signal.throwIfAborted();
     } catch (error) {
       status = signal.aborted ? 'interrupted' : 'failed'; stats.usageComplete = false;
-      errorCode = signal.aborted ? 'cancelled' : error && typeof error === 'object' && 'status' in error && typeof error.status === 'number' ? `llm_http_${error.status}` : 'model_or_stream_failure';
+      errorCode = signal.aborted ? 'cancelled' : error instanceof EndedEarly ? error.code : error && typeof error === 'object' && 'status' in error && typeof error.status === 'number' ? `llm_http_${error.status}` : 'model_or_stream_failure';
       evidence.citations = checkCitations(text, registry.entries);
     }
     stats.searches = seen.size; stats.sources = registry.entries.size;

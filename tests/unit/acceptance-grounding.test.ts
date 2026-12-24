@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { uncertaintyDisclosure, originalErrorNotLaterChange } from '../../evals/assertions';
+import { citationIntegrity, uncertaintyDisclosure, originalErrorNotLaterChange } from '../../evals/assertions';
 import { scenarios } from '../../evals/scenarios';
 import { executeScenario } from '../../evals/execute';
 import { cassetteSearch } from '../../evals/cassettes';
@@ -159,4 +159,10 @@ it('L5: a title-only amount stays unverified, and the warning names the excerpt 
   const [record] = checkCitations('Neon still says typical spend is $15 per month [1].', titleOnly);
   expect(record.state).toBe('unverified');
   expect(record.detail).toBe('not found in cited excerpt: $15');
+});
+it('checks retrieval dates in the timezone the scenarios run in', () => {
+  const answer = (date: string) => ({ text: `Costs $90 [1]. Retrieved ${date} [1].`, status: 'complete', stats: {}, evidence: { searches: [], citations: [],
+    sources: [{ sourceId: randomUUID(), searchId: randomUUID(), n: 1, rank: 1, url: 'https://example.com/', title: null, excerpt: 'Costs $90.', publishedAt: null, retrievedAt: '2026-11-11T20:00:00.000Z', fixture: true }] } }) as unknown as Parameters<typeof citationIntegrity>[0];
+  expect(citationIntegrity(answer('12 November 2026'))).toEqual([]); // 01:30 the next day in Kolkata
+  expect(citationIntegrity(answer('11 November 2026'))).toEqual(['unverified citation']);
 });

@@ -1,8 +1,10 @@
 import type { SourceRecord } from '../../shared/research';
 import { normalizeUrl } from '../search/sanitize';
+import { localInstant } from '../time/local';
 
 export type CitationSource = { sourceId: string; text: string; identity?: string; subject?: string; publishedAt?: string | null; retrievedAt?: string };
-export function createSourceRegistry(initial: SourceRecord[] = []) {
+/** `timezone` is the asker's: retrieval dates are checked against the calendar date they see. */
+export function createSourceRegistry(initial: SourceRecord[] = [], timezone = 'UTC') {
   const entries = new Map<number, CitationSource>();
   const sources: SourceRecord[] = [];
   function register(source: Omit<SourceRecord, 'n'>): SourceRecord {
@@ -20,14 +22,14 @@ export function createSourceRegistry(initial: SourceRecord[] = []) {
     const labels = new URL(url).hostname.split('.').slice(0, -1).reverse();
     const subject = labels.filter(label => label.length >= 3)
       .flatMap(label => source.title?.match(/\b[A-Z][a-zA-Z]+\b/g)?.filter(word => word.toLowerCase() === label) ?? [])[0];
-    entries.set(n, { sourceId: source.sourceId, text: source.excerpt, identity, publishedAt: source.publishedAt, retrievedAt: source.retrievedAt, ...(subject ? { subject } : {}) });
+    entries.set(n, { sourceId: source.sourceId, text: source.excerpt, identity, publishedAt: source.publishedAt, retrievedAt: localInstant(source.retrievedAt, timezone), ...(subject ? { subject } : {}) });
     return observation;
   }
   initial.forEach(register);
   return { register, entries, sources };
 }
 
-export function sourceIndex(sources: SourceRecord[], historicalIds: Set<string>): string {
+export function sourceIndex(sources: SourceRecord[], historicalIds: Set<string>, timezone = 'UTC'): string {
   const fresh = sources.filter(source => !historicalIds.has(source.sourceId));
   const fixtureNote = fresh.length > 0 && fresh.every(source => source.fixture)
     ? 'The new results are synthetic examples. If a requested fact is present, report what the example says with its citation and label it as synthetic data.\n' : '';
@@ -35,5 +37,5 @@ export function sourceIndex(sources: SourceRecord[], historicalIds: Set<string>)
     + fixtureNote
     + JSON.stringify(sources.map(s => ({ cite: `[${s.n}]`, title: s.title, url: s.url,
       kind: historicalIds.has(s.sourceId) ? 'historical' : 'new search result', fixture: s.fixture,
-      published: s.publishedAt, retrieved: s.retrievedAt })));
+      published: s.publishedAt, retrieved: localInstant(s.retrievedAt, timezone) })));
 }

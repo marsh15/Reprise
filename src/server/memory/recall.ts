@@ -20,9 +20,12 @@ function recalled(turn: StoredTurn, sources: RecalledTurn['sources'], reason: Re
     assistantMessage: turn.assistant ? { id: turn.assistant.id, content: clipHistoricalText(turn.assistant.content, 4000), status: turn.assistant.status } : null,
     sources, reason };
 }
+/** Asking about the conversations themselves, so every turn in the period is wanted. When unsure, assume it is. */
+const asksAboutHistory = (text: string) => /\b(we|our|us|i|my|me|you|your|chats?|conversations?|messages?|questions?|history|topics?|discuss\w*|talk\w*|ask\w*|said|summar\w*|recap\w*|review\w*|cover\w*|list|everything|anything|all)\b/i
+  .test(text.replace(/\b(?:(?:can|could|would|will) you|(?:please )?tell me|please)\b/gi, ' ').replace(/\bUS\b/g, ' '));
 export function recall(repo: Repo, input: Input, log: Log = () => {}): RecallPacket {
   const packet: RecallPacket = { nowLocal: new Intl.DateTimeFormat('en-GB', { timeZone: input.tz, dateStyle: 'full', timeStyle: 'long' }).format(input.now) + ` (${input.tz})`,
-    historyStart: null, resolutions: [], recalledTurns: [], index: [], currentConversation: [], carriedSources: [], notes: [], clarification: null };
+    timezone: input.tz, historyStart: null, resolutions: [], recalledTurns: [], index: [], currentConversation: [], carriedSources: [], notes: [], clarification: null };
   try {
     packet.currentConversationOrigin = repo.getConversation(input.conversationId)?.origin;
     packet.currentConversation = repo.getConversationMessages(input.conversationId, 21, input.userMessageId)
@@ -34,8 +37,9 @@ export function recall(repo: Repo, input: Input, log: Log = () => {}): RecallPac
       terms = [...new Set([...terms, ...topicTerms(previous?.content ?? '')])].slice(0, 8);
     }
     const query = ftsQuery(terms);
+    const aboutTheWorld = Boolean(query) && !asksAboutHistory(input.text);
     const excluded = input.userMessageId ? [input.userMessageId] : [];
-    const selected = new Set<string>();
+    const selected = new Set<string>(); const offTopic = new Set<string>();
     const attach = (turn: StoredTurn, reason: RecalledTurn['reason']) => {
       if (selected.has(turn.user.id)) return;
       selected.add(turn.user.id);
@@ -82,7 +86,12 @@ export function recall(repo: Repo, input: Input, log: Log = () => {}): RecallPac
       if (query && !chosen.matches.length) resolved.note = 'No topic match on the selected date; these records do not establish that the requested topic was discussed.';
       const matchingIds = new Set(chosen.matches);
       const turns = chosen.turns.sort((a, b) => Number(matchingIds.has(b.id)) - Number(matchingIds.has(a.id)) || chronologicalKey(a, b));
-      turns.slice(0, 6).forEach(key => { if (!selected.has(key.id)) attach(repo.turn(key.id), matchingIds.has(key.id) ? 'date+topic' : 'date'); });
+      turns.slice(0, 6).forEach(key => {
+        if (date.from === date.to) offTopic.delete(key.id); // a named day is protected even inside a wider period
+        if (selected.has(key.id)) return;
+        attach(repo.turn(key.id), matchingIds.has(key.id) ? 'date+topic' : 'date');
+        if (aboutTheWorld && date.from !== date.to && !matchingIds.has(key.id)) offTopic.add(key.id);
+      });
       if (turns.length > 6) resolved.note = [resolved.note, `+${turns.length - 6} more turns in this date range`].filter(Boolean).join('; ');
     }
     const recentIds = packet.currentConversation.flatMap(m => [m.id, ...(m.replyTo ? [m.replyTo] : [])]);
@@ -92,7 +101,7 @@ export function recall(repo: Repo, input: Input, log: Log = () => {}): RecallPac
     packet.index = repo.conversationIndex(30);
     packet.historyStart = repo.historyStart();
     packet.carriedSources = repo.carriedSources(packet.currentConversation);
-    return boundRecallPacket(packet, input.text);
+    return boundRecallPacket(packet, input.text, offTopic);
   } catch (error) {
     log('error', 'recall.failed', { conversationId: input.conversationId, error: errorCode(error) });
     // Do not expose partially assembled memory after retrieval failure.

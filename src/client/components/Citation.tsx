@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { demoCitationDetail, type CitationRecord, type SourceRecord } from '../../shared/research';
 import { fixedOrigin, placeCard, placeSheet } from '../floating';
-import { safeSourceUrl, sourceDateLabel } from '../sourceLabels';
+import { publishedDateLabel, safeSourceUrl, sourceDateLabel } from '../sourceLabels';
 import { DemoTag, IconCheck, IconDash, IconWarning, Mark } from './Glyphs';
 
 const OPEN_DELAY_MS = 80; // hover intent: a pointer crossing the paragraph does not flash cards
@@ -12,7 +12,7 @@ const CLOSE_GRACE_MS = 120; // lets the pointer travel from the marker into the 
 const claimListeners = new Set<(claimant: string) => void>();
 const claim = (claimant: string) => claimListeners.forEach(listener => listener(claimant));
 
-export function Citation({ marker, citation, source, observations = source ? [source] : [], searchIds = [], linked = false, railed = false, onActive }: { marker: number; citation?: CitationRecord; source?: SourceRecord; observations?: SourceRecord[]; searchIds?: string[]; linked?: boolean; railed?: boolean; onActive?: (marker: number, open: boolean) => void }) {
+export function Citation({ marker, citation, source, observations = source ? [source] : [], searchIds = [], linked = false, railed = false, onActive, timezone }: { marker: number; citation?: CitationRecord; source?: SourceRecord; observations?: SourceRecord[]; searchIds?: string[]; linked?: boolean; railed?: boolean; onActive?: (marker: number, open: boolean) => void; timezone?: string }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [dismissed, setDismissed] = useState(false);
@@ -100,8 +100,8 @@ export function Citation({ marker, citation, source, observations = source ? [so
           return <span className="source-observation" key={observation.sourceId}>
             <span className="observation-label"><Mark kind={current ? 'current' : 'historical'} />{current ? 'Searched for this answer' : 'Preserved from an earlier answer'}{observation.fixture && <DemoTag>Demo fixture</DemoTag>}</span>
             <span className="observation-dates tnum">
-              <span className="observation-key">Published</span><span>{sourceDateLabel(observation.publishedAt, { dateStyle: 'medium' })}</span>
-              <span className="observation-key">Retrieved</span><span>{sourceDateLabel(observation.retrievedAt, { dateStyle: 'medium', timeStyle: 'short' })}</span>
+              <span className="observation-key">Published</span><span>{publishedDateLabel(observation.publishedAt, { dateStyle: 'medium' })}</span>
+              <span className="observation-key">Retrieved</span><span>{sourceDateLabel(observation.retrievedAt, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: timezone })}</span>
             </span>
             {observation.excerpt && <span className="observation-excerpt">Excerpt: {observation.excerpt}</span>}
           </span>;

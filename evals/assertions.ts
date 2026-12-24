@@ -79,7 +79,7 @@ export function inventedPast(text: string): boolean {
 }
 
 export function citationIntegrity(r: TurnResult): string[] {
-  const registry = createSourceRegistry(r.evidence?.sources ?? []);
+  const registry = createSourceRegistry(r.evidence?.sources ?? [], 'Asia/Kolkata'); // the timezone every scenario runs in
   const checked = checkCitations(r.text, registry.entries);
   const statements = citationStatements(r.text);
   return [

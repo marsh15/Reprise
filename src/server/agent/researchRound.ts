@@ -4,12 +4,13 @@ import type { Emit, TurnStats } from '../../shared/types';
 import { BUDGET } from './budget';
 import type { ToolCall } from './modelStep';
 import { dedupeByUrl, searchRequestKey, toExcerpt } from '../search/sanitize';
+import { localInstant } from '../time/local';
 import type { createSourceRegistry } from './sourceRegistry';
 
 export type ResearchBudget = { [K in keyof typeof BUDGET]: number };
 export async function researchRound(input: {
   calls: ToolCall[]; round: number; budget: ResearchBudget; seen: Set<string>; searches: Evidence['searches'];
-  registry: ReturnType<typeof createSourceRegistry>; search: Search; signal: AbortSignal; emit: Emit; now: () => Date; stats: TurnStats;
+  registry: ReturnType<typeof createSourceRegistry>; search: Search; signal: AbortSignal; emit: Emit; now: () => Date; timezone: string; stats: TurnStats;
 }) {
   const { calls, round, budget, seen, searches, registry, search, signal, emit, now } = input;
   const pending = calls.map((call, index) => {
@@ -58,7 +59,7 @@ export async function researchRound(input: {
     await emit({ type: 'search.finished', search: record, sources });
     return { role: 'tool' as const, tool_call_id: call.id, content: JSON.stringify({ query: request.query,
       status: item.error ? 'error' : record.status, ...(record.error ? { error: record.error } : {}),
-      results: sources.map(s => ({ cite: `[${s.n}]`, n: s.n, kind: 'new search observation', url: s.url, title: s.title, published: s.publishedAt, retrieved: s.retrievedAt, excerpt: s.excerpt, fixture: s.fixture })) }) };
+      results: sources.map(s => ({ cite: `[${s.n}]`, n: s.n, kind: 'new search observation', url: s.url, title: s.title, published: s.publishedAt, retrieved: localInstant(s.retrievedAt, input.timezone), excerpt: s.excerpt, fixture: s.fixture })) }) };
   }));
 }
 function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {

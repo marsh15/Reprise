@@ -115,7 +115,7 @@ npm run eval -- --mock --only R1,R2,R3
 
 These checks run offline and use deterministic model and search fixtures. Mock results measure the harness and orchestration. CI runs the same checks on Node 24 and 26. [CI workflow](.github/workflows/verify.yml)
 
-The 23 December 2026 v1.1.0 check passed type checking, all 839 tests across 50 files, the production build and server smoke, all 23 mock scenarios, and the three targeted recall scenarios on Node 26.10.0. The production dependency audit reported zero vulnerabilities.
+The 23 December 2026 check of v1.1.0 plus the unreleased fixes passed type checking, all 925 tests across 50 files, the production build and server smoke, all 23 mock scenarios, and the three targeted recall scenarios on Node 26.10.0. The production dependency audit reported zero vulnerabilities.
 
 For provider checks, use the following commands with valid credentials. They consume provider credits.
 
@@ -131,11 +131,11 @@ The 28 November 2026 release verification recorded a 3/3 live smoke and a live-m
 
 - **Local storage.** Reprise saves history and evidence in SQLite. The browser temporarily keeps each conversation's unacknowledged request in session storage. The loopback server is single-user and unauthenticated. Request admission protects against cross-origin browser access. Other local processes can reach the server. [Security design](docs/SECURITY-HARDENING.md)
 - **Provider data.** Generation sends the current question, recent messages, recalled context and excerpts to the model endpoint. Tavily receives model-generated search queries. Assistant Markdown does not fetch remote images automatically.
-- **Research budgets.** Up to three search rounds, five requests per round, ten distinct query and freshness pairs per turn and eight seconds per search. The research phase has a 25-second deadline. The final model stream has a 60-second deadline, separate from research. A turn uses up to four model calls, including any citation correction.
+- **Research budgets.** Up to three search rounds, five requests per round, ten distinct query and freshness pairs per turn and eight seconds per search. The research phase has a 25-second deadline, which ends searching but not an answer already being written. Each answer stream has its own 60-second limit. A turn uses up to four model calls, including any citation correction.
 - **Evidence quality.** Citation checks look for textual tokens and explicit date roles. Citation cards show the stored excerpt and observation dates. Readers judge meaning, source quality and comparability. An observed difference between retrievals may leave the actual change date and cause unknown. Topic recall can miss paraphrases, and the provisional model can omit source qualifiers or demo disclosure. [Acceptance findings](docs/history/FINAL-ACCEPTANCE.md)
 
 ## Further reading
 
-- [Technical design](DESIGN.md) and [architecture decisions](docs/adr/)
+- [Technical design](DESIGN.md), [engineering walkthrough](docs/ENGINEERING-WALKTHROUGH.md) and [architecture decisions](docs/adr/)
 - [Product brief](PRODUCT.md), [UI specification](DESIGN-UI.md) and [glossary](GLOSSARY.md)
 - [v1.0 release summary](docs/FINAL-RELEASE.md), [development history](docs/history/) and [MIT license](LICENSE)

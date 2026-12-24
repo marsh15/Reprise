@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { demoCitationDetail, type CitationRecord, type SourceRecord } from '../../shared/research';
 import { citationMarkers } from '../../shared/markers';
-import { safeSourceUrl, sourceDateLabel } from '../sourceLabels';
+import { publishedDateLabel, safeSourceUrl, sourceDateLabel } from '../sourceLabels';
 import { DemoTag, IconCheck, IconDash, IconWarning, Mark } from './Glyphs';
 
 // Wall labels for the observations an answer cites, hung beside it. They restate only what the
@@ -11,9 +11,9 @@ const dateTime: Intl.DateTimeFormatOptions = { ...dateOnly, hour: 'numeric', min
 
 export const citedMarkers = (content: string) => [...new Set(citationMarkers(content))];
 
-export function SourceLabels({ markers, sources, citations, searchIds, active, onActive, fresh = false }: {
+export function SourceLabels({ markers, sources, citations, searchIds, active, onActive, fresh = false, timezone }: {
   markers: number[]; sources: SourceRecord[]; citations: CitationRecord[]; searchIds: string[];
-  active: number | null; onActive: (marker: number | null) => void; fresh?: boolean;
+  active: number | null; onActive: (marker: number | null) => void; fresh?: boolean; timezone?: string;
 }) {
   const labels = markers.flatMap(n => {
     const observations = sources.filter(source => source.n === n)
@@ -26,7 +26,9 @@ export function SourceLabels({ markers, sources, citations, searchIds, active, o
     const rail = scroller.current;
     if (!rail) return;
     const above = rail.scrollTop > 1;
-    const below = rail.scrollHeight - rail.clientHeight - rail.scrollTop > 1;
+    // The list's own height, not scrollHeight: labels sliding into place would count as overflow and leave a false hint.
+    const list = rail.firstElementChild as HTMLElement;
+    const below = list.offsetHeight - rail.clientHeight - rail.scrollTop > 1;
     setHidden(current => current.above === above && current.below === below ? current : { above, below });
   }
   const hasLabels = labels.length > 0;
@@ -55,12 +57,12 @@ export function SourceLabels({ markers, sources, citations, searchIds, active, o
           <span className="label-number tnum">Obs. {n}</span>
           <strong className="label-title">{url ? <a href={url.href} target="_blank" rel="noopener noreferrer">{lead.title || host}</a> : lead.title || 'Source'}</strong>
           <span className="label-site">{host || 'Invalid source address'}{observations.some(o => o.fixture) && <> <DemoTag /></>}</span>
-          <span className="label-published tnum">Published {lead.publishedAt ? sourceDateLabel(lead.publishedAt, dateOnly) : 'date unknown'}</span>
+          <span className="label-published tnum">Published {lead.publishedAt ? publishedDateLabel(lead.publishedAt, dateOnly) : 'date unknown'}</span>
           <span className="label-observations">{observations.map(observation => {
             const current = searchIds.includes(observation.searchId);
             return <span className="label-observation" key={observation.sourceId}>
               <Mark kind={current ? 'current' : 'historical'} />
-              <span>Retrieved <span className="tnum">{sourceDateLabel(observation.retrievedAt, dateTime)}</span> <span className="label-provenance">{current ? 'for this answer' : 'for an earlier answer'}</span></span>
+              <span>Retrieved <span className="tnum">{sourceDateLabel(observation.retrievedAt, { ...dateTime, timeZone: timezone })}</span> <span className="label-provenance">{current ? 'for this answer' : 'for an earlier answer'}</span></span>
             </span>;
           })}</span>
           {lead.excerpt && <span className="label-excerpt">Excerpt: {lead.excerpt}</span>}

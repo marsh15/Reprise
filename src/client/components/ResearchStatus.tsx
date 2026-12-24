@@ -1,5 +1,5 @@
 import type { SearchRecord, SourceRecord } from '../../shared/research';
-import { safeSourceUrl, sourceDateLabel } from '../sourceLabels';
+import { publishedDateLabel, safeSourceUrl, sourceDateLabel } from '../sourceLabels';
 import { DemoTag, IconCheck, IconChevron, IconWarning, Mark } from './Glyphs';
 
 function statusLabel(status: SearchRecord['status']) {
@@ -13,7 +13,7 @@ function statusLabel(status: SearchRecord['status']) {
   }
 }
 
-export function ResearchStatus({ searches, sources, running }: { searches: SearchRecord[]; sources: SourceRecord[]; running: boolean }) {
+export function ResearchStatus({ searches, sources, running, timezone }: { searches: SearchRecord[]; sources: SourceRecord[]; running: boolean; timezone?: string }) {
   if (!searches.length) return null;
   const pending = searches.filter(search => search.status === 'pending');
   const visibleQueries = (pending.length ? pending : searches).slice(0, 2);
@@ -28,8 +28,10 @@ export function ResearchStatus({ searches, sources, running }: { searches: Searc
   // Up to three source sites, so where an answer looked is visible without opening the ledger.
   const hosts = [...new Set(sources.filter(source => searchIds.has(source.searchId))
     .map(source => safeSourceUrl(source.url)?.hostname.replace(/^www\./, '')).filter(Boolean))];
-  const failures = searches.filter(search => ['auth', 'quota'].includes(search.error ?? ''));
-  const warning = failures.some(search => search.error === 'auth') ? 'Search unavailable (authentication)' : failures.length ? 'Search unavailable (quota)' : '';
+  const failures = searches.filter(search => search.status === 'timeout' || search.status === 'error' && search.error !== 'duplicate');
+  const failed = (error: string) => failures.some(search => search.error === error);
+  const warning = failed('auth') ? 'Search unavailable (authentication)' : failed('quota') ? 'Search unavailable (quota)'
+    : !failures.length ? '' : searches.length === 1 ? 'Search did not complete' : `${failures.length} of ${searches.length} searches did not complete`;
   return <details className="research-status">
     <summary>
       <Mark kind="current" />
@@ -43,7 +45,7 @@ export function ResearchStatus({ searches, sources, running }: { searches: Searc
         const url = safeSourceUrl(source.url);
         return <li key={source.sourceId}>
           {url ? <a href={url.href} target="_blank" rel="noopener noreferrer">{source.title || url.hostname}</a> : <span>{source.title || 'Source unavailable'}</span>}
-          <div className="research-meta tnum">{url?.hostname || 'Invalid source address'} · {source.publishedAt ? `Published ${sourceDateLabel(source.publishedAt, { day: 'numeric', month: 'short', year: 'numeric' })}` : 'Date unknown'} · Retrieved {sourceDateLabel(source.retrievedAt, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}{source.fixture && <> · <DemoTag /></>}</div>
+          <div className="research-meta tnum">{url?.hostname || 'Invalid source address'} · {source.publishedAt ? `Published ${publishedDateLabel(source.publishedAt, { day: 'numeric', month: 'short', year: 'numeric' })}` : 'Date unknown'} · Retrieved {sourceDateLabel(source.retrievedAt, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: timezone })}{source.fixture && <> · <DemoTag /></>}</div>
         </li>;
       })}</ul>
     </li>)}</ul>
