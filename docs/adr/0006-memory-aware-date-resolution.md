@@ -12,4 +12,4 @@ A pure English date resolver produces ordered candidate sets. Recall selects usi
 
 ## Consequences
 
-Date behavior is table-testable, including timezone and DST boundaries. Numeric and non-English dates are outside scope. When history cannot distinguish materially different answers, clarification may still be needed. A parser that returns only one interpretation was rejected.
+Date behavior is table-testable, including timezone and DST boundaries. Numeric and non-English dates are outside scope. A month without a day needs a preposition ("in May", "since March"), because "may" and "march" are also ordinary words. A year that cannot be read ("in October two years ago") leaves the phrase unresolved, because a wrong date is worse than none. When history cannot distinguish materially different answers, clarification may still be needed. A parser that returns only one interpretation was rejected.
