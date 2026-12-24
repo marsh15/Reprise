@@ -4,6 +4,7 @@ import { expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { Message } from '../../src/client/components/Message';
 import { ResearchStatus } from '../../src/client/components/ResearchStatus';
+import { SourceLabels } from '../../src/client/components/SourceLabels';
 import { chatReducer, initialState, type ChatState } from '../../src/client/state';
 import type { SourceRecord, SearchRecord } from '../../src/shared/research';
 import type { MessageDTO } from '../../src/shared/types';
@@ -68,6 +69,40 @@ it('keeps published calendar dates stable across timezones and counts URL identi
   expect(date).toContain('12'); expect(date).not.toContain('11/11');
   const html = renderToStaticMarkup(createElement(ResearchStatus, { searches: [search], sources: [source, { ...source, sourceId: randomUUID() }], running: false }));
   expect(html).toContain('1 source');
+});
+it.each(['Wed, 28 Oct 2026 00:00:00 GMT', 'Wed, 28 Oct 2026 21:11:59 GMT', '2026-10-28T23:30:00-08:00', '2026-10-28', 'October 28, 2026', 'Wed Oct 28 00:00:00 2026', '28 Oct 2026 GMT'])('shows the publication day the provider stated, in every timezone: %s', async value => {
+  const { publishedDateLabel } = await import('../../src/client/sourceLabels');
+  const original = process.env.TZ;
+  try {
+    for (const tz of ['America/Los_Angeles', 'UTC', 'Asia/Kolkata', 'Pacific/Kiritimati']) {
+      process.env.TZ = tz;
+      expect(publishedDateLabel(value, { day: 'numeric', month: 'numeric', year: 'numeric' })).toBe(new Date(2026, 9, 28).toLocaleDateString());
+    }
+  } finally { if (original === undefined) delete process.env.TZ; else process.env.TZ = original; }
+  expect(publishedDateLabel(null, {})).toBe('Date unknown'); expect(publishedDateLabel('soon', {})).toBe('Date unknown');
+});
+it('keeps a publication month in its month and does not invent a year', async () => {
+  const { publishedDateLabel } = await import('../../src/client/sourceLabels');
+  expect(publishedDateLabel('2026-10', { month: 'numeric', year: 'numeric' })).toBe(new Date(2026, 9, 1).toLocaleDateString(undefined, { month: 'numeric', year: 'numeric' }));
+});
+it.each([
+  [[{ status: 'timeout' }], 'Search did not complete'],
+  [[{ status: 'ok' }, { status: 'error', error: 'network' }], '1 of 2 searches did not complete'],
+  [[{ status: 'ok' }, { status: 'error', error: 'quota' }], 'Search unavailable (quota)'],
+  [[{ status: 'ok' }, { status: 'error', error: 'duplicate' }], null],
+  [[{ status: 'empty' }], null],
+] as [Partial<SearchRecord>[], string | null][])('says in the collapsed summary when searches failed: %j', (records, warning) => {
+  const searches = records.map(record => ({ ...search, id: randomUUID(), ...record }));
+  const summary = renderToStaticMarkup(createElement(ResearchStatus, { searches, sources: [], running: false })).split('</summary>')[0];
+  if (warning) expect(summary).toContain(warning); else expect(summary).not.toMatch(/did not complete|unavailable/);
+});
+it('shows retrieval times in the timezone the message was asked in', () => {
+  const late = { ...source, retrievedAt: '2026-11-11T20:00:00.000Z' };
+  const html = (timezone: string) => renderToStaticMarkup(createElement(Message, { message: { ...message, timezone, evidence: { ...message.evidence!, sources: [late] } } }));
+  const label = (timeZone: string) => new Date(late.retrievedAt).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone });
+  expect(html('Asia/Kolkata')).toContain(label('Asia/Kolkata')); expect(html('Pacific/Honolulu')).toContain(label('Pacific/Honolulu'));
+  const rail = renderToStaticMarkup(createElement(SourceLabels, { timezone: 'Asia/Kolkata', markers: [1], sources: [late], citations: [], searchIds: [search.id], active: null, onActive: () => {} }));
+  expect(rail).toContain(label('Asia/Kolkata'));
 });
 it('counts only sources from this research turn, keeping remembered observations out of the fresh-search summary', () => {
   const historical = { ...source, sourceId: randomUUID(), searchId: randomUUID(), n: 2, title: 'Historical only' };

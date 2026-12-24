@@ -3,6 +3,7 @@ import { ApiError, cancelTurn, getConversation, sendTurn, type HistoryPosition }
 import { chatReducer, initialState } from '../state';
 import type { MessageDTO, TurnRequest } from '../../shared/types';
 import { clearPendingTurn, readPendingTurn, savePendingTurn } from '../pendingTurn';
+import { drafts } from '../drafts';
 import { sourceDateLabel } from '../sourceLabels';
 import { serverNow } from '../serverClock';
 import { Message } from './Message';
@@ -16,9 +17,6 @@ const startingPoints = [
   { text: 'Compare Neon and Supabase pricing for a small team', kind: 'current' as const },
   { text: 'What did we talk about yesterday?', kind: 'historical' as const },
 ];
-
-// Unsent text per conversation, so opening another conversation does not discard it. Memory only: it ends with the page.
-const drafts = new Map<string | null, string>();
 
 export function Thread({ conversationId, title = null, origin, onCreated, onChange, historyEmpty = false, target, onRecall, onTargetHandled }: { conversationId: string | null; title?: string | null; origin?: Conversation['origin']; onCreated: (id: string) => void; onChange: () => void; historyEmpty?: boolean; target: RecallItem | null; onRecall: (item: RecallItem) => void; onTargetHandled: () => void }) {
   const [state, dispatch] = useReducer(chatReducer, initialState);

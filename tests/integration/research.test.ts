@@ -130,3 +130,74 @@ it('does not register late sources after a non-cooperative search times out', as
   await new Promise(resolve => setTimeout(resolve, 40));
   expect(result.evidence?.sources).toEqual([]); expect(result.evidence?.searches[0].status).toBe('timeout');
 });
+it('keeps an answer that is already being written when the research deadline passes', async () => {
+  const researchDeadlineMs = 1500; let held = false;
+  const fake = scriptedLlm([{ text: ['First part. ', 'Second part.'] }, { text: ['Regenerated.'] }]); const events: TurnEvent[] = [];
+  const result = await createRunTurn(fake.llm, config, { search: fakeSearch().search, budget: { researchDeadlineMs } })({ packet: emptyPacket(), userText: 'Explain it.', signal: new AbortController().signal,
+    emit: async e => { events.push(e); if (e.type === 'answer.delta' && !held) { held = true; await new Promise(resolve => setTimeout(resolve, researchDeadlineMs + 100)); } } });
+  expect(result).toMatchObject({ status: 'complete', text: 'First part. Second part.', stats: { modelCalls: 1 } });
+  expect(events.some(e => e.type === 'answer.reset')).toBe(false); expect(fake.requests).toHaveLength(1);
+});
+const cancelled = (signal: AbortSignal) => new Promise<never>((_, reject) => {
+  if (signal.aborted) reject(signal.reason); else signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+});
+/** A provider whose first answer streams `chunks` and then goes quiet until the request is cancelled. */
+function stallingLlm(chunks: object[], then: ScriptedStep) {
+  const next = scriptedLlm([then]); const requests: unknown[] = [];
+  const llm = { chat: { completions: { create: async (request: never, options: { signal: AbortSignal }) => {
+    requests.push(request);
+    if (requests.length > 1) return next.llm.chat.completions.create(request, options);
+    return (async function* () {
+      for (const delta of chunks) yield { choices: [{ index: 0, delta, finish_reason: null }] };
+      await cancelled(options.signal);
+    })();
+  } } } } as unknown as typeof next.llm;
+  return { llm, requests };
+}
+it('applies the research deadline again when a written draft turns into a tool call', async () => {
+  const researchDeadlineMs = 300; let held = false; const search = fakeSearch();
+  const { llm, requests } = stallingLlm([{ content: 'Draft' }, { tool_calls: [{ index: 0, id: 'late', type: 'function', function: { name: 'web_search', arguments: '{"query":' } }] }], { text: ['Could not verify.'] });
+  const result = await createRunTurn(llm, config, { search: search.search, budget: { researchDeadlineMs } })({ packet: emptyPacket(), userText: 'Current price?', signal: new AbortController().signal,
+    emit: async e => { if (e.type === 'answer.delta' && !held) { held = true; await new Promise(resolve => setTimeout(resolve, researchDeadlineMs + 100)); } } });
+  expect(result).toMatchObject({ status: 'complete', text: 'Could not verify.' });
+  expect(requests).toHaveLength(2); expect(search.calls).toEqual([]);
+});
+it('does not treat a stray newline as an answer being written when the research deadline passes', async () => {
+  const { llm, requests } = stallingLlm([{ content: '\n' }], { text: ['Could not verify.'] });
+  const result = await createRunTurn(llm, config, { search: fakeSearch().search, budget: { researchDeadlineMs: 300 } })({ packet: emptyPacket(), userText: 'Current price?', signal: new AbortController().signal, emit: async () => {} });
+  expect(result).toMatchObject({ status: 'complete', text: 'Could not verify.' }); expect(requests).toHaveLength(2);
+});
+it('fails instead of saving an empty answer when the model asks for a tool after the research deadline', async () => {
+  const slow: Search = (_input, signal) => cancelled(signal);
+  const { result, requests } = await run([{ calls: [call('slow')] }, { calls: [call('again')] }], slow, { budget: { researchDeadlineMs: 300 } });
+  expect(result).toMatchObject({ status: 'failed', text: '', error: 'model_or_stream_failure' }); expect(requests).toHaveLength(2);
+});
+it('stops a written answer at the final-answer limit and keeps the partial text', async () => {
+  const finalModelTimeoutMs = 1500; let held = false;
+  const fake = scriptedLlm([{ text: ['One ', 'two'] }, { text: ['Regenerated.'] }]);
+  const result = await createRunTurn(fake.llm, config, { search: fakeSearch().search, budget: { finalModelTimeoutMs } })({ packet: emptyPacket(), userText: 'Explain it.', signal: new AbortController().signal,
+    emit: async e => { if (e.type === 'answer.delta' && !held) { held = true; await new Promise(resolve => setTimeout(resolve, finalModelTimeoutMs + 100)); } } });
+  expect(result).toMatchObject({ status: 'failed', text: 'One ' }); expect(fake.requests).toHaveLength(1);
+});
+it('gives the model and the citation check the retrieval date in the timezone of the person asking', async () => {
+  const now = () => new Date('2026-11-11T20:00:00Z'); // 12 November in Kolkata
+  const ask = async (timezone: string, answer: string) => {
+    const fake = scriptedLlm([{ calls: [call('price')] }, { text: [answer] }, { text: [answer] }]);
+    const result = await createRunTurn(fake.llm, config, { search: fakeSearch().search, now })({ packet: { ...emptyPacket(), timezone }, userText: 'Current price?', signal: new AbortController().signal, emit: async () => {} });
+    return { result, prompt: JSON.stringify(fake.requests[1].messages) };
+  };
+  const kolkata = await ask('Asia/Kolkata', 'Costs $90 [1]. Retrieved 12 November 2026 [1].');
+  expect(kolkata.result.evidence?.citations).toMatchObject([{ marker: 1, state: 'verified' }]);
+  expect(kolkata.prompt).toContain('2026-11-12T01:30:00'); expect(kolkata.prompt).not.toContain('2026-11-11T20:00:00');
+  expect(kolkata.result.evidence?.sources[0].retrievedAt).toBe(now().toISOString()); // the stored instant stays UTC
+  const wrongDay = await ask('Asia/Kolkata', 'Costs $90 [1]. Retrieved 11 November 2026 [1].');
+  expect(wrongDay.result.evidence?.citations).toMatchObject([{ marker: 1, state: 'unverified' }]);
+});
+it.each([['length', 'llm_truncated'], ['content_filter', 'llm_filtered']])('records why the provider ended an answer early (%s)', async (finish, error) => {
+  const { result } = await run([{ text: ['A partial answer'], finish }]);
+  expect(result).toMatchObject({ status: 'failed', text: 'A partial answer', error });
+});
+it('reports the length limit when it cuts off a tool call', async () => {
+  const { result } = await run([{ calls: [call('cut')], finish: 'length' }]);
+  expect(result).toMatchObject({ status: 'failed', error: 'llm_truncated' });
+});

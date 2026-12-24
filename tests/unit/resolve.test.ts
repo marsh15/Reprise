@@ -57,6 +57,31 @@ const cases: Case[] = [
   { text: 'last month', phrase: 'last month', kind: 'range', dates: [['2024-02-01', '2024-02-29']], now: '2024-03-15T12:00:00Z', tz: 'UTC' },
   { text: '3 November', phrase: '3 November', kind: 'day', dates: [['2026-11-03', '2026-11-03']] },
   { text: 'November 3rd', phrase: 'November 3rd', kind: 'day', dates: [['2026-11-03', '2026-11-03']] },
+  { text: '3rd of November', phrase: '3rd of November', kind: 'day', dates: [['2026-11-03', '2026-11-03']] },
+  { text: '3 of November 2025', phrase: '3 of November 2025', kind: 'day', dates: [['2025-11-03', '2025-11-03']] },
+  { text: 'What did we discuss in October?', phrase: 'in October', kind: 'range', dates: [['2026-10-01', '2026-10-31']] },
+  { text: 'in November', phrase: 'in November', kind: 'range', dates: [['2026-11-01', '2026-11-11']] },
+  { text: 'during Dec', phrase: 'during Dec', kind: 'range', dates: [['2025-12-01', '2025-12-31']], now: '2026-01-15T12:00:00Z', tz: 'UTC' },
+  { text: 'during Dec 2025', phrase: 'during Dec 2025', kind: 'range', dates: [['2025-12-01', '2025-12-31']] },
+  { text: 'since December', phrase: 'since December', kind: 'since', dates: [['2025-12-01', '2026-11-11']] },
+  { text: 'in October last year', phrase: 'in October last year', kind: 'range', dates: [['2025-10-01', '2025-10-31']] },
+  { text: 'in October of 2025', phrase: 'in October of 2025', kind: 'range', dates: [['2025-10-01', '2025-10-31']] },
+  { text: 'in Oct. 2025', phrase: 'in Oct. 2025', kind: 'range', dates: [['2025-10-01', '2025-10-31']] },
+  { text: 'in October this year', phrase: 'in October this year', kind: 'range', dates: [['2026-10-01', '2026-10-31']] },
+  { text: 'What did we discuss on 12 October this year?', phrase: '12 October this year', kind: 'day', dates: [['2026-10-12', '2026-10-12']] },
+  { text: 'What did we discuss in October?', phrase: 'in October', kind: 'range', dates: [['2026-10-01', '2026-10-31']], now: '2027-04-10T12:00:00Z', tz: 'UTC' },
+  { text: 'It cost 1000 on 3 November', phrase: '3 November', kind: 'day', dates: [['2026-11-03', '2026-11-03']] },
+  { text: 'Compared with last year, on 3 November 2026', phrase: '3 November 2026', kind: 'day', dates: [['2026-11-03', '2026-11-03']] },
+  { text: 'in Sept', phrase: 'in Sept', kind: 'range', dates: [['2026-09-01', '2026-09-30']] },
+  { text: 'Which version was released in October?', phrase: 'in October', kind: 'range', dates: [['2026-10-01', '2026-10-31']] },
+  { text: '3 November last year', phrase: '3 November last year', kind: 'day', dates: [['2025-11-03', '2025-11-03']] },
+  { text: 'Nov 3rd, 2025', phrase: 'Nov 3rd, 2025', kind: 'day', dates: [['2025-11-03', '2025-11-03']] },
+  { text: '3 Sept', phrase: '3 Sept', kind: 'day', dates: [['2026-09-03', '2026-09-03']] },
+  { text: 'in May', phrase: 'in May', kind: 'range', dates: [['2026-05-01', '2026-05-31']] },
+  { text: 'in February 2024', phrase: 'in February 2024', kind: 'range', dates: [['2024-02-01', '2024-02-29']] },
+  { text: 'since October', phrase: 'since October', kind: 'since', dates: [['2026-10-01', '2026-11-11']] },
+  { text: 'since October 2025', phrase: 'since October 2025', kind: 'since', dates: [['2025-10-01', '2026-11-11']] },
+  { text: 'in November 3rd', phrase: 'November 3rd', kind: 'day', dates: [['2026-11-03', '2026-11-03']] },
   { text: '28 December', phrase: '28 December', kind: 'day', dates: [['2025-12-28', '2025-12-28']] },
   { text: '11 Nov', phrase: '11 Nov', kind: 'day', dates: [['2026-11-11', '2026-11-11']] },
   { text: '12 Nov', phrase: '12 Nov', kind: 'day', dates: [['2025-11-12', '2025-11-12']] },
@@ -96,6 +121,9 @@ describe('resolveDates', () => {
     '3/11', '11/3/2026', '31 February 2026', 'February 30th 2024',
     '29 February 2025', '31 April 2026', 'no date here', 'Monday.com is a CRM', 'today.com has news',
     '2026-02-30', '2026-13-01', 'build 1.2026-11-03', '2026-11-03-rc1', 'a few days ago',
+    '1.5 weeks ago', '2.5 months ago', 'in marching order', 'November',
+    'in December', 'in December next year', 'last year in October', 'last year on 3 October', 'in October two years ago', 'in October (2025)', 'in October 2 years ago', 'On 3 November 10 years ago', 'in October/2025', 'in October-2025', 'in the year 2025, in October', 'in October of that year', 'in 2025, on 3 October', "in October '25", '3 November next year',
+    'in October and November 2025', 'in October to December', 'in October/November', 'the November release', 'we met in Mayfair',
   ])('ignores invalid or unsupported text: %s', (text) => {
     expect(resolveDates(text, new Date(defaultNow), defaultTz)).toEqual([]);
   });
@@ -108,5 +136,12 @@ describe('resolveDates', () => {
       { phrase: 'yesterday', dates: [['2026-11-10', '2026-11-10']] },
       { phrase: '3 november', dates: [['2026-11-03', '2026-11-03']] },
     ]);
+  });
+
+  it('looks at a bounded number of distinct dates, so pasted text cannot stall the server', () => {
+    const pasted = Array.from({ length: 4000 }, (_, i) => `${i + 1} days ago`).join(' ');
+    const results = resolveDates(`${pasted} 1 days ago`, new Date(defaultNow), defaultTz);
+    expect(results).toHaveLength(51); // 50 distinct dates and the repeat of the first one
+    expect(results.at(-1)!.candidates[0].from).toBe('2026-11-10');
   });
 });

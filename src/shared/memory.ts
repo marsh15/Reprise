@@ -18,7 +18,7 @@ export type RecalledTurn = {
   sources: SourceRecord[]; reason: 'date' | 'topic' | 'date+topic';
 };
 export type RecallPacket = {
-  nowLocal: string; historyStart: string | null; resolutions: ResolvedMemoryDate[]; recalledTurns: RecalledTurn[];
+  nowLocal: string; timezone: string; historyStart: string | null; resolutions: ResolvedMemoryDate[]; recalledTurns: RecalledTurn[];
   index: { conversationId: string; title: string; firstLocalDate: string; origin: 'live' | 'fixture'; turns: number }[];
   currentConversationOrigin?: 'live' | 'fixture';
   currentConversation: MessageDTO[]; carriedSources: SourceRecord[]; notes: string[];

@@ -18,5 +18,5 @@ export function historicalSource(url = 'https://example.com/old', excerpt = 'Old
 }
 
 export function emptyPacket(messages: MessageDTO[] = []): RecallPacket {
-  return { nowLocal: 'Wed 11 Nov 2026, 14:00 (Asia/Kolkata)', historyStart: null, resolutions: [], recalledTurns: [], index: [], currentConversation: messages, carriedSources: [], notes: [], clarification: null };
+  return { nowLocal: 'Wed 11 Nov 2026, 14:00 (Asia/Kolkata)', timezone: 'Asia/Kolkata', historyStart: null, resolutions: [], recalledTurns: [], index: [], currentConversation: messages, carriedSources: [], notes: [], clarification: null };
 }

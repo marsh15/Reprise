@@ -1,5 +1,6 @@
 import type { RecallPacket } from '../../shared/memory';
 import type { SourceRecord } from '../../shared/research';
+import { localInstant } from '../time/local';
 
 export const clipHistoricalText = (text: string, limit: number) => text.length > limit ? text.slice(0, limit - 12) + ' [truncated]' : text;
 export function isHistoricalRecheck(packet: RecallPacket, text: string): boolean {
@@ -10,7 +11,7 @@ export function isHistoricalRecheck(packet: RecallPacket, text: string): boolean
 export function renderRecallContext(packet: RecallPacket, sources: SourceRecord[], userText: string): string {
   const observation = (source: SourceRecord) => ({ n: sources.find(s => s.sourceId === source.sourceId)?.n ?? 999999,
     cite: `[${sources.find(s => s.sourceId === source.sourceId)?.n ?? 999999}]`, sourceId: source.sourceId, historicalMarker: source.n, title: source.title, url: source.url, published: source.publishedAt,
-    retrieved: source.retrievedAt, excerpt: clipHistoricalText(source.excerpt, 600), fixture: source.fixture, kind: 'historical observation' });
+    retrieved: localInstant(source.retrievedAt, packet.timezone), excerpt: clipHistoricalText(source.excerpt, 600), fixture: source.fixture, kind: 'historical observation' });
   const suppliedIds = new Set([...packet.recalledTurns.flatMap(t => t.sources), ...packet.carriedSources].map(s => s.sourceId));
   const context = {
     now: packet.nowLocal, history_start: packet.historyStart ?? 'none (no earlier conversations)',
@@ -32,7 +33,8 @@ export function renderRecallContext(packet: RecallPacket, sources: SourceRecord[
   // JSON escaping keeps original text intact while preventing data from closing the context delimiter.
   return '<context>\n' + JSON.stringify(context).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e') + '\n</context>';
 }
-export function boundRecallPacket(packet: RecallPacket, userText: string) {
+/** `offTopic`: user message ids from a period named in a question about the world, not mentioning its topic. */
+export function boundRecallPacket(packet: RecallPacket, userText: string, offTopic: ReadonlySet<string> = new Set()) {
   const size = () => renderRecallContext(packet, [], userText).length;
   const trim = (note: string, action: () => void) => { action(); packet.notes.push(note); };
   if (size() > 23900 && packet.index.length > 10) trim('Conversation index limited to 10 entries.', () => { packet.index = packet.index.slice(0, 10); });
@@ -45,6 +47,10 @@ export function boundRecallPacket(packet: RecallPacket, userText: string) {
   });
   if (size() > 23900 && packet.recalledTurns.some(t => (t.assistantMessage?.content.length ?? 0) > 1500)) trim('Historical assistant text limited to 1500 characters.', () => {
     packet.recalledTurns.forEach(t => { if (t.assistantMessage) t.assistantMessage.content = clipHistoricalText(t.assistantMessage.content, 1500); });
+  });
+  // "Which React was released last month?" is not about our chats, so unrelated ones from that month must not block it.
+  while (size() > 23900 && packet.recalledTurns.some(t => offTopic.has(t.userMessage.id))) trim('A turn from the requested period that does not mention the topic was omitted to fit context.', () => {
+    packet.recalledTurns.splice(packet.recalledTurns.findLastIndex(t => offTopic.has(t.userMessage.id)), 1);
   });
   if (size() > 23900) {
     // The owner chose clarification over silently dropping protected date-matched user evidence.

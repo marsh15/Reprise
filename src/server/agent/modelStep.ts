@@ -10,6 +10,10 @@ export const WEB_SEARCH_TOOL: ChatCompletionTool = { type: 'function', function:
     freshness: { type: 'string', enum: ['any', 'day', 'week', 'month', 'year'] } }, required: ['query', 'freshness'], additionalProperties: false },
 } };
 export type ToolCall = { id: string; type: 'function'; function: { name: string; arguments: string } };
+/** The provider ended the answer early on purpose; `code` keeps the reason for the reader. */
+export class EndedEarly extends Error {
+  constructor(readonly code: 'llm_truncated' | 'llm_filtered') { super('The provider ended the answer early.'); }
+}
 export async function modelStep(input: {
   llm: Pick<OpenAI, 'chat'>; config: Config; messages: ChatCompletionMessageParam[]; signal: AbortSignal;
   toolsAllowed: boolean; emit: Emit; stats: TurnStats; started: number;
@@ -50,6 +54,8 @@ export async function modelStep(input: {
   stats.usageComplete = (stats.usageComplete ?? true) && usage !== null;
   if (usage) { stats.inputTokens += usage.prompt_tokens; stats.outputTokens += usage.completion_tokens; }
   const toolCalls = [...calls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call);
+  if (finish === 'length') throw new EndedEarly('llm_truncated');
+  if (finish === 'content_filter') throw new EndedEarly('llm_filtered');
   if (toolCalls.length) {
     if (finish !== 'tool_calls' || !toolsAllowed || toolCalls.some(call => !call.id) || new Set(toolCalls.map(c => c.id)).size !== toolCalls.length) throw new Error('Invalid tool protocol');
   } else if (finish !== 'stop' || !text.trim()) throw new Error('Incomplete model answer');

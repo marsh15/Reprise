@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { z } from 'zod';
 import type { RecallItem } from '../shared/memory';
 import type { Conversation } from '../shared/types';
@@ -6,6 +7,7 @@ import { deleteConversation, listConversations } from './api';
 import { IconClock, IconWarning } from './components/Glyphs';
 import { Sidebar } from './components/Sidebar';
 import { Thread } from './components/Thread';
+import { rescueDrafts } from './drafts';
 import { syncServerClock } from './serverClock';
 
 export function App() {
@@ -18,12 +20,24 @@ export function App() {
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [clock, setClock] = useState<string | null>(null);
   const latestRefresh = useRef(0);
+  const remembered = useRef(selected); // until the first list shows whether it still exists
   async function refresh() {
     // Refreshes overlap; an older reply must not bring back a deleted conversation.
     const current = ++latestRefresh.current;
     try {
       const list = await listConversations();
       if (current !== latestRefresh.current) return;
+      // A conversation remembered from an earlier visit may since have been deleted. Continue in a new one, with any
+      // unsent text, instead of an error that retrying cannot fix.
+      const gone = remembered.current;
+      remembered.current = null;
+      if (gone && selection.current === gone && !list.some(conversation => conversation.id === gone)) {
+        const typing = document.activeElement instanceof HTMLTextAreaElement;
+        rescueDrafts(gone);
+        flushSync(() => select(null)); // the new composer must exist before it can take over the caret
+        const composer = document.querySelector<HTMLTextAreaElement>('.composer textarea');
+        if (typing && composer) { composer.focus(); composer.setSelectionRange(composer.value.length, composer.value.length); }
+      }
       setConversations(list); setHistoryLoaded(true); setError('');
     } catch { if (current === latestRefresh.current) setError('Could not load conversations. Please try again.'); }
   }

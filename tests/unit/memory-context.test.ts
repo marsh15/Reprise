@@ -4,7 +4,7 @@ import type { RecallPacket, RecalledTurn } from '../../src/shared/memory';
 import { boundRecallPacket, renderRecallContext } from '../../src/server/memory/context';
 import { historicalSource } from '../helpers/memory';
 function packet(): RecallPacket {
-  return { nowLocal: 'Wed 11 Nov 2026 (Asia/Kolkata)', historyStart: '2026-11-03', resolutions: [], recalledTurns: [], index: [], currentConversation: [], carriedSources: [], notes: [], clarification: null };
+  return { nowLocal: 'Wed 11 Nov 2026 (Asia/Kolkata)', timezone: 'Asia/Kolkata', historyStart: '2026-11-03', resolutions: [], recalledTurns: [], index: [], currentConversation: [], carriedSources: [], notes: [], clarification: null };
 }
 function turn(reason: RecalledTurn['reason']): RecalledTurn {
   return { conversationId: randomUUID(), conversationTitle: 'Past turn', origin: 'live', userMessage: { id: randomUUID(), content: 'u'.repeat(200), localDate: '2026-11-03', createdAt: '2026-11-03T08:00Z' },
@@ -63,3 +63,8 @@ it.each(['Is it still correct?', 'Recheck your recommendation', 'Has anything ch
     expect(renderRecallContext(p, [], text)).toContain('task_hint');
     expect(renderRecallContext(p, [], 'What did you say?')).not.toContain('task_hint');
   });
+it('shows a preserved observation with its retrieval date in the timezone of the person asking', () => {
+  const p = packet(); const source = { ...historicalSource(), retrievedAt: '2026-11-03T20:00:00.000Z' }; p.carriedSources = [source];
+  const context = renderRecallContext(p, [{ ...source, n: 1 }], 'Is that still accurate?');
+  expect(JSON.parse(context.slice('<context>\n'.length, -'\n</context>'.length)).carried_sources[0].retrieved).toBe('2026-11-04T01:30:00.000+05:30');
+});

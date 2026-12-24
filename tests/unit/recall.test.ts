@@ -104,6 +104,33 @@ it('requests clarification when protected messages alone exceed the cap, leaving
   expect(packet.clarification).toContain('narrow'); expect(packet.notes.join()).toContain('Protected evidence');
   expect(packet.recalledTurns).toEqual([]); expect(repo.findTurnsByLocalDates([{ from: '2026-11-03', to: '2026-11-03' }])).toHaveLength(6);
 });
+it('omits unrelated turns of a requested period, with a note, instead of refusing a question that names a topic', () => {
+  for (let i=0; i<6; i++) pastTurn(repo, 'x'.repeat(7900), '2026-10-12');
+  const react = pastTurn(repo, 'Which React version is current?', '2026-10-20');
+  const packet = read('Which React version was released in October?');
+  expect(packet.clarification).toBeNull(); expect(packet.recalledTurns.map(t => t.userMessage.id)).toContain(react.user.id);
+  expect(packet.notes.join()).toContain('does not mention the topic');
+  expect(renderRecallContext(packet, [], 'Which React version was released in October?').length).toBeLessThanOrEqual(24000);
+  expect(read('What did we discuss in October?').clarification).toContain('narrow'); // no topic: every turn is wanted
+  expect(read('What did I ask about React on 12 October?').clarification).toContain('narrow'); // a named day stays protected
+});
+it.each(['Summarize our chats from last month', 'Give me a recap of last month', 'What topics did we cover last month?', 'Show me everything from last month', 'What was I working on last month?', 'List what was covered last month', 'Recap last month'])(
+  'asks to narrow a question about the conversations themselves rather than dropping some: %s', text => {
+    for (let i=0; i<6; i++) pastTurn(repo, 'x'.repeat(7900), '2026-10-12');
+    expect(read(text).clarification).toContain('narrow');
+  });
+it('does not read the country US as a question about us', () => {
+  for (let i=0; i<6; i++) pastTurn(repo, 'x'.repeat(7900), '2026-10-12');
+  expect(read('What was the US inflation rate in October?').clarification).toBeNull();
+  expect(read('What mattered to us in October?').clarification).toContain('narrow');
+});
+it('protects a named day that lies inside a wider period of the same question', () => {
+  for (let i=0; i<4; i++) pastTurn(repo, 'x'.repeat(7900), '2026-11-09');
+  const yesterday = pastTurn(repo, 'Short note', '2026-11-10');
+  const packet = read('Which React version was released this week, especially yesterday?');
+  expect(packet.recalledTurns.map(t => t.userMessage.id)).toContain(yesterday.user.id);
+  expect(packet.notes.join()).toContain('does not mention the topic');
+});
 it('fails closed with an unavailable note on database errors', () => {
   const log = vi.fn();
   store.db.exec('DROP TABLE messages_fts');

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
+import { drafts, rescueDrafts } from '../../src/client/drafts';
 import { clearPendingTurn, readPendingTurn, savePendingTurn } from '../../src/client/pendingTurn';
 
 function browserStorage() {
@@ -34,4 +35,15 @@ it('recovers legacy storage and preserves newer drafts when an old acknowledgeme
   clearPendingTurn(old, storage);
   expect(storage.getItem('reprise.pending')).toBeNull();
   expect(readPendingTurn(next.conversationId!, storage)).toEqual(next);
+});
+
+it('moves unsent text of a deleted conversation to the new conversation', () => {
+  const storage = browserStorage(); const gone = randomUUID();
+  savePendingTurn(request('Never confirmed', gone), storage);
+  drafts.set(gone, 'Half a thought'); drafts.set(null, 'Existing draft');
+  rescueDrafts(gone, storage);
+  expect(drafts.get(null)).toBe('Never confirmed\n\nHalf a thought\n\nExisting draft');
+  expect(drafts.has(gone)).toBe(false); expect(readPendingTurn(gone, storage)).toBeUndefined();
+  drafts.clear();
+  rescueDrafts(gone, storage); expect(drafts.has(null)).toBe(false);
 });

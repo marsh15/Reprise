@@ -70,8 +70,8 @@ export const Message = memo(function Message({ message, running = false, onRecal
         const citation = record ?? (source && (running || observations.length === 1)
           ? { marker: n, sourceId: source.sourceId, state: 'unchecked' as const, detail: null } : undefined);
         if (!citation && running) return <span className="citation-marker is-pending">[{n}]</span>;
-        return <Citation marker={n} citation={citation} source={source} observations={observations} searchIds={searchIds} linked={active === n} railed={railed && active === n} onActive={onMarker} />;
-      } }), [message.evidence, running, searchIds]);
+        return <Citation timezone={message.timezone} marker={n} citation={citation} source={source} observations={observations} searchIds={searchIds} linked={active === n} railed={railed && active === n} onActive={onMarker} />;
+      } }), [message.evidence, message.timezone, running, searchIds]);
   const date = message.localDate ? sourceDateLabel(message.localDate, dateOptions) : '';
   const time = message.localDate ? sourceDateLabel(message.createdAt, { ...timeOptions, timeZone: message.timezone }) : '';
   const failureReason = showFailureReason ? message.failureReason : undefined;
@@ -80,10 +80,10 @@ export const Message = memo(function Message({ message, running = false, onRecal
     {message.localDate && <time className="dateline tnum" dateTime={message.createdAt}>{showDate && <span>{date}</span>}<span>{time}</span></time>}
     <div className="message-main">
       {!user && !!message.recall?.length && <RecallRow items={message.recall} onNavigate={onRecall} />}
-      {!user && message.evidence && <ResearchStatus searches={message.evidence.searches} sources={message.evidence.sources} running={running && message.evidence.searches.some(s => s.status === 'pending')} />}
+      {!user && message.evidence && <ResearchStatus timezone={message.timezone} searches={message.evidence.searches} sources={message.evidence.sources} running={running && message.evidence.searches.some(s => s.status === 'pending')} />}
       {user ? <div className="message-bubble"><p>{message.content}</p></div> : <div className="prose"><MarkerFocus.Provider value={focus}><Markdown remarkPlugins={[remarkGfm, citationMarkdown]} urlTransform={url => /^(https?:\/\/|#citation-\d+$)/i.test(url) ? url : ''} components={components}>{message.content}</Markdown></MarkerFocus.Provider></div>}
       {message.status !== 'complete' && <p className={`outcome ${message.status === 'interrupted' ? 'is-interrupted' : 'is-failed'}`}>{message.status === 'interrupted' ? <IconStop /> : <IconWarning />}<span>{message.status === 'interrupted' ? 'Stopped · This answer is incomplete.' : `Answer failed · ${failureReason ?? 'This answer is incomplete.'}`}</span></p>}
     </div>
-    {!user && message.evidence && !running && <SourceLabels markers={citedMarkers(message.content)} sources={message.evidence.sources} citations={message.evidence.citations} searchIds={searchIds} active={active} onActive={setActive} fresh={fresh} />}
+    {!user && message.evidence && !running && <SourceLabels timezone={message.timezone} markers={citedMarkers(message.content)} sources={message.evidence.sources} citations={message.evidence.citations} searchIds={searchIds} active={active} onActive={setActive} fresh={fresh} />}
   </article>;
 });
